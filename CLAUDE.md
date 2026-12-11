@@ -23,10 +23,14 @@
 ## 3. Stack Tecnológico y Plataformas
 - **Framework:** Flutter (Dart, null-safety estricto) con **Material 3**.
 - **Plataformas objetivo:** **Android** (móvil) y **Windows** (escritorio) desde una única base de código.
-- **Backend y Sincronización:** **Firebase** (`firebase_auth`, `cloud_firestore`) con persistencia offline nativa (*offline-first*) y sincronización en tiempo real entre dispositivos.
+- **Backend y Sincronización:** **Supabase** (`supabase_flutter`) utilizando:
+  - **Supabase Auth** para autenticación multidispositivo.
+  - **PostgreSQL** con **Row Level Security (RLS)** para almacenamiento relacional seguro por usuario.
+  - **Supabase Realtime** para sincronización instantánea entre Android y Windows.
+- **Caché Local / Offline-First:** Persistencia local (ej. `drift` / SQLite o caché local estructurada) sincronizada con Supabase para garantizar funcionamiento sin conexión y respuesta inmediata en UI.
 - **Gestión de Estado e Inyección:** `flutter_riverpod` (con `riverpod_annotation` si se usa generación de código).
 - **Navegación:** `go_router` con soporte para layouts responsivos y deep links internos.
-- **Modelos Inmutables:** `freezed` + `json_serializable` (o clases inmutables limpias con `copyWith` / `toJson` / `fromJson`).
+- **Modelos Inmutables:** `freezed` + `json_serializable` (mapeando `camelCase` en Dart a `snake_case` en PostgreSQL).
 - **Notificaciones y Plataforma:**
   - **Android:** `flutter_local_notifications` + `timezone` para alertas locales programadas en segundo plano.
   - **Windows:** `window_manager` + `tray_manager` (minimizado a bandeja del sistema para mantener activos los recordatorios locales) + notificaciones nativas de escritorio.
@@ -44,7 +48,7 @@ lib/
 ├── core/
 │   ├── adaptive/                 # Motor de reglas adaptativas (UserProfile -> UI/Alertas)
 │   ├── constants/
-│   ├── services/                 # Abstracciones de plataforma (notificaciones, tray, sync)
+│   ├── services/                 # Abstracciones de plataforma (Supabase, notificaciones, tray, sync)
 │   ├── utils/
 │   └── widgets/                  # Componentes compartidos y scaffold responsivo
 └── features/
@@ -55,7 +59,7 @@ lib/
     ├── calendar/
     ├── supplements/
     └── events/
-        ├── data/                 # DataSources (Firestore), DTOs, RepositoryImpl
+        ├── data/                 # DataSources (Supabase + Local Cache), DTOs, RepositoryImpl
         ├── domain/               # Entities, Repository interfaces, UseCases
         └── presentation/         # Screens, Widgets, Riverpod Controllers/Providers
 ```
@@ -68,18 +72,19 @@ lib/
   - **Compacto / Android (`< 600 dp`):** `NavigationBar` inferior, diseño de una columna, gestos *swipe* para completar/posponer y `ModalBottomSheet` para formularios rápidos.
   - **Expandido / Windows (`>= 840 dp`):** `NavigationRail` o sidebar colapsable, vistas multipanel (ej. calendario + panel lateral de tareas/detalle), diálogos centrados y soporte de atajos de teclado.
 - **Aislamiento de APIs de plataforma:** Nunca dispersar `Platform.isWindows` o `Platform.isAndroid` en widgets de UI salvo en adaptadores de layout o detrás de servicios dedicados en `lib/core/services/`.
-- **Offline-First:** Nunca bloquear la UI esperando confirmación de red en Firestore; confiar en la caché local y los *streams* en tiempo real para reflejar cambios al instante entre teléfono y PC.
+- **Sincronización y Offline-First:** Nunca bloquear la UI esperando respuesta de red; aplicar actualizaciones optimistas, guardar en caché local y escuchar cambios en tiempo real vía **Supabase Realtime** para mantener Android y Windows sincronizados.
 
 ---
 
-## 6. Modelo de Datos Base (Firestore)
-Todas las colecciones de usuario viven bajo `users/{userId}/...` e incluyen `updatedAt` (timestamp) para trazabilidad de sincronización:
-- `UserProfile`: `wakeTime`, `sleepTime`, `mealWindows[]`, `lifestyleType`, `trainingDays[]`, `focusPriorities`, `notificationTone`, `densityMode`, `activeTempMode`, `updatedAt`.
-- `Task`: `id`, `title`, `description`, `priority`, `status`, `dueDate`, `scheduledSlot`, `estimatedMinutes`, `recurrenceRule`, `tags[]`, `subtasks[]`, `completedAt`, `updatedAt`.
-- `CalendarBlock`: `id`, `title`, `startTime`, `endTime`, `linkedTaskId`, `category`, `isRecurring`, `colorTag`, `updatedAt`.
-- `Supplement`: `id`, `name`, `dosageAmount`, `dosageUnit`, `format`, `anchorType` (`fixed_time` | `routine_event`), `scheduleRule` (`daily` | `training_only` | `cycle`), `stockRemaining`, `notes`, `updatedAt`.
-- `SupplementLog`: `id`, `supplementId`, `scheduledDateTime`, `takenAt`, `status` (`taken` | `skipped` | `postponed`), `notes`, `deviceOrigin`.
-- `CalendarEvent`: `id`, `title`, `startDate`, `endDate`, `allDay`, `location`, `category`, `reminders[]`, `linkedChecklist[]`, `countdownEnabled`, `updatedAt`.
+## 6. Modelo de Datos Base (PostgreSQL / Supabase)
+Todas las tablas se protegen con **Row Level Security (RLS)** filtrando por `user_id` (referencia a `auth.users(id)`) e incluyen `updated_at` (`timestamptz`) para trazabilidad de sincronización. En base de datos se usa `snake_case`:
+
+- `user_profiles`: `id` (`user_id`), `wake_time`, `sleep_time`, `meal_windows` (`jsonb`), `lifestyle_type`, `training_days` (`int[]`), `focus_priorities` (`jsonb`), `notification_tone`, `density_mode`, `active_temp_mode`, `updated_at`.
+- `tasks`: `id`, `user_id`, `title`, `description`, `priority`, `status`, `due_date`, `scheduled_slot`, `estimated_minutes`, `recurrence_rule`, `tags` (`text[]`), `subtasks` (`jsonb`), `completed_at`, `updated_at`.
+- `calendar_blocks`: `id`, `user_id`, `title`, `start_time`, `end_time`, `linked_task_id` (FK a `tasks`), `category`, `is_recurring`, `color_tag`, `updated_at`.
+- `supplements`: `id`, `user_id`, `name`, `dosage_amount`, `dosage_unit`, `format`, `anchor_type` (`fixed_time` | `routine_event`), `schedule_rule` (`daily` | `training_only` | `cycle`), `stock_remaining`, `notes`, `updated_at`.
+- `supplement_logs`: `id`, `user_id`, `supplement_id` (FK a `supplements`), `scheduled_date_time`, `taken_at`, `status` (`taken` | `skipped` | `postponed`), `notes`, `device_origin`.
+- `calendar_events`: `id`, `user_id`, `title`, `start_date`, `end_date`, `all_day`, `location`, `category`, `reminders` (`jsonb`), `linked_checklist` (`jsonb`), `countdown_enabled`, `updated_at`.
 
 ---
 
@@ -111,8 +116,9 @@ dart run build_runner build --delete-conflicting-outputs
 ---
 
 ## 9. Directrices de Trabajo para Claude
-1. **Rol:** Actúa como Arquitecto de Producto, Diseñador UX/UI Responsivo y Desarrollador Senior en Flutter (Android y Windows).
+1. **Rol:** Actúa como Arquitecto de Producto, Diseñador UX/UI Responsivo y Desarrollador Senior en Flutter (Android y Windows) con experiencia en Supabase.
 2. **Coherencia adaptativa:** Al diseñar una pantalla o flujo, pregúntate cómo se adapta al `UserProfile` y cómo se comporta tanto en móvil como en escritorio.
-3. **Pragmatismo MVP:** Prioriza soluciones limpias, simples y funcionales para la Fase 1 (MVP) antes de añadir abstracciones o dependencias complejas.
-4. **Idioma y estilo:** Responde y explica decisiones en **español** claro y directo; escribe todo el código, identificadores, nombres de archivos y comentarios técnicos en **inglés**.
-5. **Calidad de código:** Evita widgets monolíticos (extrae sub-widgets reutilizables), usa `const` siempre que sea posible y mantén la lógica de negocio fuera de los widgets (en controladores/providers o casos de uso).
+3. **Seguridad y Supabase:** Toda nueva tabla debe incluir políticas RLS por `user_id`. Nunca exponer la `service_role` key en el cliente Flutter; usar únicamente la `anon` key.
+4. **Pragmatismo MVP:** Prioriza soluciones limpias, simples y funcionales para la Fase 1 (MVP) antes de añadir abstracciones o dependencias complejas.
+5. **Idioma y estilo:** Responde y explica decisiones en **español** claro y directo; escribe todo el código, identificadores, nombres de archivos y comentarios técnicos en **inglés**.
+6. **Calidad de código:** Evita widgets monolíticos (extrae sub-widgets reutilizables), usa `const` siempre que sea posible y mantén la lógica de negocio fuera de los widgets (en controladores/providers o casos de uso).
