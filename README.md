@@ -32,6 +32,10 @@ Login con **Google** y **Microsoft** vía Supabase Auth; integración futura con
    Sin `config/dev.json` la app arranca en modo local (sin login ni sincronización).
 3. En Windows, compilar con plugins requiere activar el **Modo de desarrollador** (Configuración → Sistema → Para desarrolladores).
 
+## Cómo contribuir
+
+Todo cambio entra por **pull request** hacia `main`: se trabaja en una rama, el PR incluye los comandos para probarlo, y Patrick lo revisa y prueba antes de fusionar. Detalles en la sección 10 de [`CLAUDE.md`](CLAUDE.md).
+
 ## Estado
 
 🚧 Esqueleto: shell responsivo (NavigationBar en móvil, NavigationRail en escritorio), tema por módulo y pantalla de login. El contexto técnico y de producto está en [`CLAUDE.md`](CLAUDE.md) y `Zynk_Contexto_Proyecto-v3.docx`.
