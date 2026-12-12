@@ -15,8 +15,23 @@ Zynk es una app multiplataforma (**Android y Windows**) de gestión personal, pr
 
 ## Stack
 
-Flutter (Material 3) · Firebase Auth + Cloud Firestore (offline-first) · Riverpod · go_router · freezed.
+Flutter 3.50 (Material 3) · Supabase (Auth, PostgreSQL con RLS, Realtime) · Riverpod · go_router · freezed.
+Login con **Google** y **Microsoft** vía Supabase Auth; integración futura con Google Calendar/Tasks y Outlook/Microsoft To Do.
+
+## Puesta en marcha
+
+1. Copia `config/dev.example.json` a `config/dev.json` y rellena la URL y la *publishable/anon key* de tu proyecto Supabase. Ese archivo está ignorado por git; nunca subas la `service_role` key.
+2. Ejecuta:
+
+   ```bash
+   flutter pub get
+   flutter run -d windows --dart-define-from-file=config/dev.json
+   flutter run -d android --dart-define-from-file=config/dev.json
+   ```
+
+   Sin `config/dev.json` la app arranca en modo local (sin login ni sincronización).
+3. En Windows, compilar con plugins requiere activar el **Modo de desarrollador** (Configuración → Sistema → Para desarrolladores).
 
 ## Estado
 
-🚧 Fase de diseño. El contexto técnico y de producto está en [`CLAUDE.md`](CLAUDE.md) y `Zynk_Contexto_Proyecto.docx`.
+🚧 Esqueleto: shell responsivo (NavigationBar en móvil, NavigationRail en escritorio), tema por módulo y pantalla de login. El contexto técnico y de producto está en [`CLAUDE.md`](CLAUDE.md) y `Zynk_Contexto_Proyecto-v3.docx`.

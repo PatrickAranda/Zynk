@@ -33,19 +33,17 @@ ios/Flutter/ephemeral/
 macos/Flutter/ephemeral/
 linux/flutter/ephemeral/
 
-# --- Firebase / secrets ---
+# --- Secrets / local config (Supabase keys live here, never in the repo) ---
 .env
 .env.*
 !.env.example
+config/*.json
+!config/*.example.json
 *.pem
 *.p12
 service-account*.json
-firebase-debug.log
-firestore-debug.log
-.firebase/
-# Uncomment if you prefer not to commit Firebase client configs:
-# android/app/google-services.json
-# lib/firebase_options.dart
+supabase/.temp/
+supabase/.branches/
 
 # --- IDE / OS ---
 .idea/

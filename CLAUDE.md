@@ -28,6 +28,7 @@
   - **PostgreSQL** con **Row Level Security (RLS)** para almacenamiento relacional seguro por usuario.
   - **Supabase Realtime** para sincronización instantánea entre Android y Windows.
 - **Caché Local / Offline-First:** Persistencia local (ej. `drift` / SQLite o caché local estructurada) sincronizada con Supabase para garantizar funcionamiento sin conexión y respuesta inmediata en UI.
+- **Ecosistema Google y Microsoft:** aprovecharlos al máximo: login con Google y Microsoft vía Supabase Auth y, en fases siguientes, integración con Google Calendar/Tasks y Outlook/Microsoft To Do.
 - **Gestión de Estado e Inyección:** `flutter_riverpod` (con `riverpod_annotation` si se usa generación de código).
 - **Navegación:** `go_router` con soporte para layouts responsivos y deep links internos.
 - **Modelos Inmutables:** `freezed` + `json_serializable` (mapeando `camelCase` en Dart a `snake_case` en PostgreSQL).
@@ -97,13 +98,19 @@ Mantener estética minimalista, alta legibilidad y soporte completo para **Dark 
 
 ---
 
-## 8. Comandos Frecuentes
+## 8. Configuración Local y Comandos Frecuentes
+- **Claves de Supabase:** viven en `config/dev.json` (ignorado por git), copiado de `config/dev.example.json`. Se inyectan con `--dart-define-from-file` y se leen en `lib/core/config/env.dart`. Solo la *publishable/anon key*; jamás la `service_role`.
+- **Sin `config/dev.json`** la app arranca en *modo local*: sin login ni sincronización, útil para trabajar la UI.
+- **Login:** Google y Microsoft (`azure`) vía Supabase Auth OAuth, con redirect `zynk://login-callback` (intent-filter en Android). Más adelante: Google Calendar/Tasks y Outlook/Microsoft To Do.
+- **Material:** en Flutter 3.50 los widgets Material se importan desde `package:material_ui/material_ui.dart`.
+- **Windows:** compilar con plugins requiere activar el *Modo de desarrollador* de Windows (symlinks).
+
 ```bash
 # Ejecutar en Windows (escritorio)
-flutter run -d windows
+flutter run -d windows --dart-define-from-file=config/dev.json
 
 # Ejecutar en Android (dispositivo o emulador)
-flutter run -d android
+flutter run -d android --dart-define-from-file=config/dev.json
 
 # Análisis estático y tests
 flutter analyze

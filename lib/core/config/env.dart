@@ -1,0 +1,21 @@
+/// Build-time configuration injected with `--dart-define-from-file`.
+///
+/// Values come from `config/dev.json` (git-ignored). See
+/// `config/dev.example.json` for the expected keys. Only the public
+/// publishable/anon key may live here: never the `service_role` key.
+abstract final class Env {
+  static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+  );
+
+  /// Custom URL scheme used as the OAuth redirect (deep link).
+  static const authRedirectUrl = String.fromEnvironment(
+    'AUTH_REDIRECT_URL',
+    defaultValue: 'zynk://login-callback',
+  );
+
+  /// True when both Supabase values were provided at build time.
+  static bool get hasSupabase =>
+      supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
+}
