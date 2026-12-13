@@ -23,9 +23,10 @@ begin
 end;
 $$;
 
--- MFA gate: users who enrolled a verified factor (TOTP) must have completed
--- the second step in this session (aal2). Users without a factor pass with
--- aal1. Lives in a private schema so it is not exposed through the API.
+-- MFA gate: MFA is mandatory for every user. Data is only reachable from a
+-- session that completed the second step (aal2). Until a user enrolls and
+-- verifies a TOTP factor, their session stays at aal1 and sees no rows.
+-- Lives in a private schema so it is not exposed through the API.
 create schema if not exists private;
 grant usage on schema private to authenticated;
 
@@ -33,17 +34,9 @@ create or replace function private.mfa_satisfied()
 returns boolean
 language sql
 stable
-security definer
 set search_path = ''
 as $$
-  select
-    coalesce((select auth.jwt() ->> 'aal'), 'aal1') = 'aal2'
-    or not exists (
-      select 1
-      from auth.mfa_factors
-      where user_id = (select auth.uid())
-        and status = 'verified'
-    );
+  select coalesce((select auth.jwt() ->> 'aal'), 'aal1') = 'aal2';
 $$;
 revoke all on function private.mfa_satisfied() from public;
 grant execute on function private.mfa_satisfied() to authenticated;
@@ -237,7 +230,7 @@ begin
 
     -- Restrictive: combined with AND on top of the ownership policies above.
     execute format(
-      'create policy "Require MFA when enrolled" on public.%I
+      'create policy "Require MFA (aal2)" on public.%I
          as restrictive for all to authenticated
          using (private.mfa_satisfied())
          with check (private.mfa_satisfied())', t);
