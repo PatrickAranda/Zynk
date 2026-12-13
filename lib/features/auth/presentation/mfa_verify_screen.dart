@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import 'mfa_controller.dart';
 import 'widgets/auth_layout.dart';
 import 'widgets/otp_code_field.dart';
@@ -26,6 +28,9 @@ class _MfaVerifyScreenState extends ConsumerState<MfaVerifyScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(mfaControllerProvider);
     final controller = ref.read(mfaControllerProvider.notifier);
+    ref.listen(mfaControllerProvider.select((s) => s.error), (prev, next) {
+      if (next != null && next != prev) ref.toast.error(next);
+    });
     void verify() => controller.verify(_code.text);
 
     return AuthLayout(
