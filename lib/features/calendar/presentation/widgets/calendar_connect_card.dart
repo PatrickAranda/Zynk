@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/toast.dart';
 import '../calendar_sync_controller.dart';
 
 /// Connect outside calendars: the phone's calendars on Android, Outlook /
@@ -13,43 +14,36 @@ class CalendarConnectCard extends ConsumerWidget {
     WidgetRef ref,
     bool enabled,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
     final controller = ref.read(calendarSyncProvider.notifier);
     try {
       final ok = await controller.setDeviceEnabled(enabled);
       if (!ok) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Zynk necesita permiso para leer tu calendario.',
-            ),
-            action: SnackBarAction(
-              label: 'Ajustes',
-              onPressed: controller.openPermissionSettings,
-            ),
-          ),
+        ref.toast.show(
+          'Zynk necesita permiso para leer tu calendario.',
+          kind: ToastKind.warning,
+          actionLabel: 'Ajustes',
+          onAction: controller.openPermissionSettings,
         );
+        return;
       }
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo acceder al calendario.')),
+      ref.toast.success(
+        enabled
+            ? 'Calendarios del teléfono conectados'
+            : 'Calendarios del teléfono desconectados',
       );
+    } catch (_) {
+      ref.toast.error('No se pudo acceder al calendario.');
     }
   }
 
   Future<void> _connectMicrosoft(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final account = await ref
           .read(calendarSyncProvider.notifier)
           .connectMicrosoft();
-      messenger.showSnackBar(
-        SnackBar(content: Text('Calendario de $account conectado.')),
-      );
+      ref.toast.success('Calendario de $account conectado.');
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('No se pudo conectar: $e')),
-      );
+      ref.toast.error('No se pudo conectar: $e');
     }
   }
 

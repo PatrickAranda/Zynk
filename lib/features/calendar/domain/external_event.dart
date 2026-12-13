@@ -11,6 +11,9 @@ enum ExternalSource {
   /// The phone's calendars, mirrored through the user's account to show on
   /// their other devices (e.g. Windows).
   mirror,
+
+  /// Zynk's own events, tasks and evaluations.
+  zynk,
 }
 
 /// An event that lives outside Zynk and is shown read-only in its views.
