@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/adaptive_shell.dart';
 import '../../features/auth/data/auth_repository.dart';
+import '../../features/auth/domain/auth_gate.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/mfa_enroll_screen.dart';
+import '../../features/auth/presentation/mfa_verify_screen.dart';
 import '../../features/calendar/presentation/calendar_screen.dart';
 import '../../features/dashboard/presentation/today_screen.dart';
 import '../../features/events/presentation/events_screen.dart';
@@ -60,21 +63,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: Routes.today,
     refreshListenable: refresh,
-    redirect: (context, state) {
-      // Local mode (no Supabase config): skip auth so the UI can be built.
-      if (!auth.isEnabled) {
-        return state.matchedLocation == Routes.login ? Routes.today : null;
-      }
-      final signedIn = auth.currentSession != null;
-      final atLogin = state.matchedLocation == Routes.login;
-      if (!signedIn) return atLogin ? null : Routes.login;
-      if (atLogin) return Routes.today;
-      return null;
-    },
+    // MFA is mandatory: signed-in users reach the app only at aal2.
+    redirect: (context, state) =>
+        authRedirect(auth.gate, state.matchedLocation, authGatePaths),
     routes: [
       GoRoute(
         path: Routes.login,
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: Routes.mfaEnroll,
+        builder: (context, state) => const MfaEnrollScreen(),
+      ),
+      GoRoute(
+        path: Routes.mfaVerify,
+        builder: (context, state) => const MfaVerifyScreen(),
       ),
       GoRoute(
         path: Routes.profile,
@@ -106,8 +109,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 StatefulShellBranch _branch(String path, Widget screen) => StatefulShellBranch(
-      routes: [GoRoute(path: path, builder: (context, state) => screen)],
-    );
+  routes: [GoRoute(path: path, builder: (context, state) => screen)],
+);
 
 /// Notifies GoRouter whenever the auth state stream emits.
 class _StreamListenable extends ChangeNotifier {

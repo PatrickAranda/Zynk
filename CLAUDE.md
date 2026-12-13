@@ -28,7 +28,7 @@
   - **PostgreSQL** con **Row Level Security (RLS)** para almacenamiento relacional seguro por usuario.
   - **Supabase Realtime** para sincronización instantánea entre Android y Windows.
 - **Caché Local / Offline-First:** Persistencia local (ej. `drift` / SQLite o caché local estructurada) sincronizada con Supabase para garantizar funcionamiento sin conexión y respuesta inmediata en UI.
-- **Ecosistema Google y Microsoft:** aprovecharlos al máximo: login con Google y Microsoft vía Supabase Auth y, en fases siguientes, integración con Google Calendar/Tasks y Outlook/Microsoft To Do.
+- **Ecosistema Google y Microsoft:** aprovecharlos al máximo: login con correo y Google vía Supabase Auth y, en fases siguientes, integración con Google Calendar/Tasks y Outlook/Microsoft To Do.
 - **Gestión de Estado e Inyección:** `flutter_riverpod` (con `riverpod_annotation` si se usa generación de código).
 - **Navegación:** `go_router` con soporte para layouts responsivos y deep links internos.
 - **Modelos Inmutables:** `freezed` + `json_serializable` (mapeando `camelCase` en Dart a `snake_case` en PostgreSQL).
@@ -101,7 +101,8 @@ Mantener estética minimalista, alta legibilidad y soporte completo para **Dark 
 ## 8. Configuración Local y Comandos Frecuentes
 - **Claves de Supabase:** viven en `config/dev.json` (ignorado por git), copiado de `config/dev.example.json`. Se inyectan con `--dart-define-from-file` y se leen en `lib/core/config/env.dart`. Solo la *publishable/anon key*; jamás la `service_role`.
 - **Sin `config/dev.json`** la app arranca en *modo local*: sin login ni sincronización, útil para trabajar la UI.
-- **Login:** Google y Microsoft (`azure`) vía Supabase Auth OAuth, con redirect `zynk://login-callback` (intent-filter en Android). Más adelante: Google Calendar/Tasks y Outlook/Microsoft To Do.
+- **Login:** correo + contraseña (confirmación con código de 6 dígitos) o Google vía Supabase Auth OAuth. Redirect de Google: `zynk://login-callback` en Android (intent-filter) y servidor local `http://127.0.0.1:47683/login-callback` en Windows (`lib/core/services/loopback_oauth_server.dart`). Más adelante: Google Calendar/Tasks y Outlook/Microsoft To Do.
+- **MFA obligatorio:** TOTP para todos los usuarios. RLS exige sesión `aal2` en todas las tablas y el router (`AuthGate`) manda a `/mfa/enroll` o `/mfa/verify` hasta completarlo.
 - **Material:** en Flutter 3.50 los widgets Material se importan desde `package:material_ui/material_ui.dart`.
 - **Windows:** compilar con plugins requiere activar el *Modo de desarrollador* de Windows (symlinks).
 

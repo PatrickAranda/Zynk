@@ -16,7 +16,7 @@ Zynk es una app multiplataforma (**Android y Windows**) de gestión personal, pr
 ## Stack
 
 Flutter 3.50 (Material 3) · Supabase (Auth, PostgreSQL con RLS, Realtime) · Riverpod · go_router · freezed.
-Login con **Google** y **Microsoft** vía Supabase Auth; integración futura con Google Calendar/Tasks y Outlook/Microsoft To Do.
+Login con **correo** o **Google** vía Supabase Auth, con **verificación en dos pasos (TOTP) obligatoria**; integración futura con Google Calendar/Tasks y Outlook/Microsoft To Do.
 
 ## Puesta en marcha
 

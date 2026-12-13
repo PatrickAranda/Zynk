@@ -1,7 +1,7 @@
 # Configuración de Supabase para Zynk
 
 Guía paso a paso para dejar el backend listo: proyecto, claves, esquema con RLS,
-login con **correo o Google** (Microsoft opcional) y **verificación multifactor (MFA)**.
+login con **correo o Google** y **verificación multifactor (MFA) obligatoria**.
 
 > Las claves secretas (`service_role` / `sb_secret_...`, secretos de OAuth)
 > **nunca** van al repo, a `config/dev.json` ni al chat. En la app solo vive la
@@ -47,6 +47,11 @@ login con **correo o Google** (Microsoft opcional) y **verificación multifactor
 
 ## 3. Esquema de base de datos
 
+> **Con la integración de GitHub activada** (*Project Settings → Integrations →
+> GitHub*, directorio `.`, rama `main`), la migración se aplica sola al fusionar
+> el PR en `main`. En ese caso no la pegues a mano: fallaría porque las tablas
+> ya existirían. Sin la integración, sigue estos pasos:
+
 1. **SQL Editor → New query**.
 2. Pega todo el contenido de
    [`supabase/migrations/20261213000000_initial_schema.sql`](../supabase/migrations/20261213000000_initial_schema.sql)
@@ -71,7 +76,10 @@ Qué hace la migración:
 **Authentication → URL Configuration**:
 
 - **Site URL:** `zynk://login-callback`
-- **Redirect URLs → Add URL:** `zynk://login-callback`
+- **Redirect URLs → Add URL:**
+  - `zynk://login-callback` (Android)
+  - `http://127.0.0.1:47683/**` (Windows: la app escucha en ese puerto local
+    mientras dura el login con Google)
 
 ## 5. Registro con correo electrónico
 
@@ -114,20 +122,7 @@ y añade el código al cuerpo:
 **En Supabase:** **Authentication → Sign In / Providers → Google** → activa,
 pega Client ID y Client secret → **Save**.
 
-## 7. Login con Microsoft (opcional)
-
-El esqueleto ya tiene el botón. Si lo quieres mantener:
-
-1. <https://entra.microsoft.com> → **App registrations → New registration**:
-   - **Supported account types:** *Accounts in any organizational directory and
-     personal Microsoft accounts*.
-   - **Redirect URI (Web):** `https://<ref>.supabase.co/auth/v1/callback`
-2. **Certificates & secrets → New client secret** y copia el **Value** (no el ID).
-3. En Supabase: **Authentication → Sign In / Providers → Azure** → activa, pega
-   **Application (client) ID** y el secreto; deja **Azure Tenant URL** vacío
-   (cuentas personales y de empresa).
-
-## 8. Verificación multifactor (MFA)
+## 7. Verificación multifactor (MFA)
 
 **Authentication → Multi-Factor** (o *Sign In / Providers → Multi-Factor*):
 
@@ -137,16 +132,16 @@ El esqueleto ya tiene el botón. Si lo quieres mantener:
 - **Maximum number of factors per user:** 10 (por si el usuario registra
   móvil y PC por separado).
 
-Flujo en la app (siguiente PR):
+Flujo en la app:
 
 1. Tras registrarse (correo o Google), la app obliga a activar MFA antes de
-   entrar: muestra un QR (`auth.mfa.enroll`) y pide el primer código
-   (`challengeAndVerify`).
-2. En cada nuevo inicio de sesión la app pide el código de 6 dígitos antes de
-   mostrar datos (sube la sesión a `aal2`).
+   entrar (`/mfa/enroll`): muestra un QR y la clave para escribirla a mano, y
+   pide el primer código.
+2. En cada nuevo inicio de sesión la app pide el código de 6 dígitos
+   (`/mfa/verify`) antes de mostrar datos (sube la sesión a `aal2`).
 3. La base de datos ya lo exige gracias a las políticas de la sección 3.
 
-## 9. Verificación rápida
+## 8. Verificación rápida
 
 1. **Authentication → Users → Add user → Create new user** con un correo de
    prueba, o regístrate desde la app.
