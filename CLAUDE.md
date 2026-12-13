@@ -105,6 +105,10 @@ Mantener estética minimalista, alta legibilidad y soporte completo para **Dark 
 - **MFA obligatorio:** TOTP para todos los usuarios. RLS exige sesión `aal2` en todas las tablas y el router (`AuthGate`) manda a `/mfa/enroll` o `/mfa/verify` hasta completarlo.
 - **Material:** en Flutter 3.50 los widgets Material se importan desde `package:material_ui/material_ui.dart`.
 - **Windows:** compilar con plugins requiere activar el *Modo de desarrollador* de Windows (symlinks).
+- **Perfil y onboarding:** tras login + MFA, `AuthGate` manda a `/welcome` (formulario de bienvenida) si `user_profiles.onboarding_completed_at` es nulo. El perfil se cachea en el dispositivo (`shared_preferences`) y se sincroniza con Supabase; la foto vive en el bucket privado `avatars/<user_id>/`.
+- **Tema:** claro/oscuro/sistema + paletas (`ZynkPalette`) por dispositivo en `appearanceProvider`, guardadas también en el perfil para nuevos dispositivos.
+- **Calendarios externos:** Android lee los calendarios del teléfono con `device_calendar_plus` (excepción a la regla Android+Windows: solo Android, aislado tras `supportsDeviceCalendarProvider`); en Windows se importa un `.ics`. Outlook/Google Calendar directos llegan en otra fase.
+- **Icono temporal:** se regenera con `python tool/generate_icons.py .` (requiere Pillow).
 
 ```bash
 # Ejecutar en Windows (escritorio)

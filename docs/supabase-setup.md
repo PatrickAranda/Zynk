@@ -122,6 +122,22 @@ y añade el código al cuerpo:
 **En Supabase:** **Authentication → Sign In / Providers → Google** → activa,
 pega Client ID y Client secret → **Save**.
 
+### 6.1 Datos del perfil desde Google (nombre, foto y cumpleaños)
+
+Nombre completo y foto llegan solos con los scopes `email profile`. La **fecha de
+nacimiento** necesita un permiso extra que la app ya pide al iniciar sesión
+(`https://www.googleapis.com/auth/user.birthday.read`):
+
+1. **APIs & Services → Library** → busca **Google People API** → **Enable**.
+2. **Google Auth Platform → Data access → Add or remove scopes** → marca
+   `.../auth/user.birthday.read` → **Update** → **Save**.
+3. Mientras la app esté en *Testing* no hace falta verificación de Google;
+   la pantalla de consentimiento mostrará el permiso de cumpleaños.
+
+Si no haces estos pasos el login sigue funcionando: la fecha simplemente no se
+autocompleta y el usuario la escribe en el formulario de bienvenida. La fecha
+solo se lee si la cuenta de Google la tiene completa (con año).
+
 ## 7. Verificación multifactor (MFA)
 
 **Authentication → Multi-Factor** (o *Sign In / Providers → Multi-Factor*):
@@ -141,7 +157,16 @@ Flujo en la app:
    (`/mfa/verify`) antes de mostrar datos (sube la sesión a `aal2`).
 3. La base de datos ya lo exige gracias a las políticas de la sección 3.
 
-## 8. Verificación rápida
+## 8. Fotos de perfil (Storage)
+
+La migración `20261214000000_profile_onboarding_and_avatars.sql` crea el bucket
+privado **`avatars`** (PNG/JPEG/WebP, máx. 2 MB) y sus políticas: cada usuario
+solo lee y escribe dentro de su carpeta `<user_id>/` y, como en las tablas, solo
+con sesión `aal2`. Con la integración de GitHub se aplica sola al fusionar; sin
+ella, pégala en **SQL Editor** como en la sección 3. Comprueba en **Storage**
+que aparece el bucket `avatars` marcado como privado.
+
+## 9. Verificación rápida
 
 1. **Authentication → Users → Add user → Create new user** con un correo de
    prueba, o regístrate desde la app.
