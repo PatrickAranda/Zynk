@@ -3,18 +3,29 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/router/routes.dart';
 import '../../../app/theme/module_colors.dart';
 import '../../../core/adaptive/dashboard_rules.dart';
+import '../../../core/agenda/agenda_providers.dart';
+import '../../../core/agenda/daily_agenda.dart';
+import '../../../core/attachments/item_style.dart';
+import '../../../core/widgets/adaptive_form.dart';
+import '../../../core/widgets/toast.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/adaptive_shell.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../calendar/domain/external_event.dart';
 import '../../calendar/presentation/calendar_sync_controller.dart';
+import '../../events/data/events_controller.dart';
+import '../../events/presentation/event_form.dart';
+import '../../events/presentation/events_screen.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
 import '../../profile/presentation/widgets/temp_mode_selector.dart';
+import '../../supplements/presentation/supplement_form.dart';
+import '../../tasks/presentation/task_form.dart';
 import 'widgets/dashboard_card.dart';
 
 /// "Hoy": adaptive summary of the day, ordered by the user's profile.
@@ -61,9 +72,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       for (final s in sections)
         switch (s) {
           DashboardSection.agenda => _AgendaCard(now: _now),
-          DashboardSection.tasks => _TasksCard(profile: profile),
-          DashboardSection.supplements => const _SupplementsCard(),
-          DashboardSection.training => _TrainingCard(profile: profile),
+          DashboardSection.tasks => _TasksCard(profile: profile, now: _now),
+          DashboardSection.supplements => _SupplementsCard(now: _now),
+          DashboardSection.training => _TrainingCard(
+            profile: profile,
+            now: _now,
+          ),
         },
     ];
 
@@ -120,6 +134,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     index: 2,
                     child: _DayHero(profile: profile, now: _now),
                   ),
+                  _CountdownStrip(now: _now),
+                  const SizedBox(height: 16),
+                  Entrance(index: 3, child: _QuickAdd(now: _now)),
+                  const SizedBox(height: 16),
+                  Entrance(index: 4, child: _ChecklistCard(now: _now)),
                   const SizedBox(height: 16),
                   _CardGrid(columns: wide ? 2 : 1, children: cards),
                 ],
@@ -326,72 +345,332 @@ class _AgendaCard extends ConsumerWidget {
   }
 }
 
-class _TasksCard extends StatelessWidget {
-  const _TasksCard({required this.profile});
+class _TasksCard extends ConsumerWidget {
+  const _TasksCard({required this.profile, required this.now});
 
   final UserProfile profile;
+  final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = DateTime(now.year, now.month, now.day);
+    final tasks = [
+      for (final e in ref.watch(agendaForDayProvider(today)))
+        if (e.kind == AgendaKind.task) e,
+    ];
+    final pending = tasks.where((t) => !t.done).toList();
     return DashboardCard(
       module: ZynkModule.tasks,
       icon: Icons.task_alt,
       title: 'Tareas',
+      badge: pending.isEmpty ? null : '${pending.length}',
       onTap: () => context.go(Routes.tasks),
-      child: DashboardEmpty(
-        text: profile.activeTempMode == TempMode.focus
-            ? 'Modo enfoque: solo lo importante aparecerá aquí.'
-            : 'Aún no tienes tareas. Tus ${profile.taskKinds.map((k) => k.label.toLowerCase()).join(', ')} aparecerán aquí.',
-      ),
+      child: tasks.isEmpty
+          ? DashboardEmpty(
+              text: profile.activeTempMode == TempMode.focus
+                  ? 'Modo enfoque: solo lo importante aparecerá aquí.'
+                  : 'Nada para hoy. Agrega tus ${profile.taskKinds.map((k) => k.label.toLowerCase()).join(', ')}.',
+              action: 'Nueva tarea',
+              onAction: () => showTaskForm(context, initialDay: now),
+            )
+          : Column(
+              children: [
+                for (final e in pending.take(4)) AgendaCheckRow(entry: e),
+                if (pending.isEmpty)
+                  const DashboardEmpty(
+                    text: '¡Todas las tareas de hoy listas!',
+                  ),
+              ],
+            ),
     );
   }
 }
 
-class _SupplementsCard extends StatelessWidget {
-  const _SupplementsCard();
+class _SupplementsCard extends ConsumerWidget {
+  const _SupplementsCard({required this.now});
+
+  final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = DateTime(now.year, now.month, now.day);
+    final doses = [
+      for (final e in ref.watch(agendaForDayProvider(today)))
+        if (e.kind == AgendaKind.supplement) e,
+    ];
+    final taken = doses.where((d) => d.done).length;
     return DashboardCard(
       module: ZynkModule.supplements,
       icon: Icons.medication_outlined,
       title: 'Suplementos',
+      badge: doses.isEmpty ? null : '$taken/${doses.length}',
       onTap: () => context.go(Routes.supplements),
-      child: const DashboardEmpty(
-        text:
-            'Registra tus suplementos para recibir avisos en el momento justo.',
+      child: doses.isEmpty
+          ? DashboardEmpty(
+              text: 'Registra tus suplementos o medicamentos para recibir avisos en el momento justo.',
+              action: 'Agregar',
+              onAction: () => showSupplementForm(context),
+            )
+          : Column(
+              children: [
+                for (final d in doses.where((d) => !d.done).take(4))
+                  AgendaCheckRow(entry: d),
+                if (taken == doses.length)
+                  const DashboardEmpty(
+                    text: 'Todas las tomas de hoy registradas.',
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _TrainingCard extends ConsumerWidget {
+  const _TrainingCard({required this.profile, required this.now});
+
+  final UserProfile profile;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final message = profile.trainingMessage(now) ?? 'Hoy toca entrenar';
+    final gym = profile.gym;
+    final time = profile.trainingTime;
+    return DashboardCard(
+      module: ZynkModule.today,
+      icon: Icons.fitness_center,
+      title: 'Entrenamiento',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(message, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (time != null)
+                Chip(
+                  avatar: const Icon(Icons.schedule, size: 18),
+                  label: Text(EsDate.time(time)),
+                ),
+              for (final s in profile.sports)
+                Chip(
+                  avatar: const Icon(Icons.sports, size: 18),
+                  label: Text(s),
+                ),
+              if (gym != null)
+                ActionChip(
+                  avatar: const Icon(Icons.map_outlined, size: 18),
+                  label: Text(gym.name),
+                  tooltip: 'Abrir en Google Maps',
+                  onPressed: () async {
+                    final ok = await launchUrl(
+                      gym.mapsUrl,
+                      mode: LaunchMode.externalApplication,
+                    );
+                    if (!ok) ref.toast.error('No se pudo abrir Google Maps.');
+                  },
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _TrainingCard extends StatelessWidget {
-  const _TrainingCard({required this.profile});
+/// Today's checklist: everything due today in time order, tickable.
+class _ChecklistCard extends ConsumerWidget {
+  const _ChecklistCard({required this.now});
 
-  final UserProfile profile;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = DateTime(now.year, now.month, now.day);
+    final agenda = ref.watch(agendaForDayProvider(today));
+    final done = agenda.where((e) => e.done).length;
+    return DashboardCard(
+      module: ZynkModule.today,
+      icon: Icons.checklist,
+      title: 'Checklist de hoy',
+      badge: agenda.isEmpty ? null : '$done/${agenda.length}',
+      child: agenda.isEmpty
+          ? const DashboardEmpty(
+              text: 'Tu día está libre. Agrega una tarea, un evento o un suplemento con los botones de arriba.',
+            )
+          : Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: agenda.isEmpty ? 0 : done / agenda.length,
+                    minHeight: 6,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final e in agenda) AgendaCheckRow(entry: e),
+              ],
+            ),
+    );
+  }
+}
+
+/// One agenda line with a checkbox for tasks and doses.
+class AgendaCheckRow extends ConsumerWidget {
+  const AgendaCheckRow({super.key, required this.entry});
+
+  final AgendaEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final e = entry;
+    final module = switch (e.kind) {
+      AgendaKind.task => ZynkModule.tasks,
+      AgendaKind.supplement => ZynkModule.supplements,
+      AgendaKind.event || AgendaKind.evaluation => ZynkModule.events,
+      _ => ZynkModule.today,
+    };
+    final color = context.moduleColor(module).accent;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      onTap: e.checkable
+          ? () => ref.read(agendaActionsProvider).setDone(e, !e.done)
+          : switch (e.kind) {
+              AgendaKind.event => () => showAdaptiveForm<void>(
+                context,
+                builder: (_) => EventDetail(eventId: e.event!.id),
+              ),
+              _ => null,
+            },
+      leading: e.checkable
+          ? Checkbox(
+              value: e.done,
+              shape: const CircleBorder(),
+              activeColor: color,
+              onChanged: (v) =>
+                  ref.read(agendaActionsProvider).setDone(e, v ?? false),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ItemBadge(
+                look: e.look,
+                fallbackIcon: agendaIcon(e.kind),
+                fallbackColor: color,
+                size: 32,
+                done: e.done,
+              ),
+            ),
+      title: Text(
+        e.title,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          decoration: e.done && e.checkable ? TextDecoration.lineThrough : null,
+          color: e.done ? theme.colorScheme.onSurfaceVariant : null,
+        ),
+      ),
+      subtitle: e.subtitle == null || e.subtitle!.isEmpty
+          ? null
+          : Text(
+              e.subtitle!,
+              style: TextStyle(
+                color: e.overdue ? theme.colorScheme.error : null,
+              ),
+            ),
+      trailing: Text(
+        e.time == null ? '' : EsDate.clock(e.time!),
+        style: theme.textTheme.labelLarge?.copyWith(color: color),
+      ),
+    );
+  }
+}
+
+/// Quick add buttons for the three kinds of items.
+class _QuickAdd extends StatelessWidget {
+  const _QuickAdd({required this.now});
+
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final sports = profile.sports;
-    return DashboardCard(
-      module: ZynkModule.today,
-      icon: Icons.fitness_center,
-      title: 'Entrenamiento',
-      child: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: sports.isEmpty
-            ? const DashboardEmpty(text: 'Hoy es uno de tus días de entreno.')
-            : Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final s in sports)
-                    Chip(
-                      avatar: const Icon(Icons.sports, size: 18),
-                      label: Text(s),
-                    ),
-                ],
+    Widget button(
+      ZynkModule m,
+      IconData icon,
+      String label,
+      VoidCallback onTap,
+    ) {
+      final c = context.moduleColor(m);
+      return FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.container,
+          foregroundColor: c.onContainer,
+        ),
+        onPressed: onTap,
+        icon: Icon(icon),
+        label: Text(label),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        button(
+          ZynkModule.tasks,
+          Icons.add_task,
+          'Tarea',
+          () => showTaskForm(context, initialDay: now),
+        ),
+        button(
+          ZynkModule.events,
+          Icons.event_available_outlined,
+          'Evento',
+          () => showEventForm(context, initialDay: now),
+        ),
+        button(
+          ZynkModule.supplements,
+          Icons.medication_outlined,
+          'Suplemento',
+          () => showSupplementForm(context),
+        ),
+      ],
+    );
+  }
+}
+
+/// Events with a countdown, soonest first.
+class _CountdownStrip extends ConsumerWidget {
+  const _CountdownStrip({required this.now});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final events = [
+      for (final e in ref.watch(eventsProvider))
+        if (e.countdown && !e.effectiveEnd.isBefore(now)) e,
+    ];
+    if (events.isEmpty) return const SizedBox.shrink();
+    final colors = context.moduleColor(ZynkModule.events);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final e in events.take(4))
+            ActionChip(
+              backgroundColor: colors.container,
+              avatar: Icon(Icons.hourglass_bottom, color: colors.onContainer),
+              label: Text('${e.title} ${countdownLabel(e.start, now)}'),
+              onPressed: () => showAdaptiveForm<void>(
+                context,
+                builder: (_) => EventDetail(eventId: e.id),
               ),
+            ),
+        ],
       ),
     );
   }

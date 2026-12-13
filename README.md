@@ -175,7 +175,8 @@ lib/
 | Estado | Riverpod 3 |
 | Navegación | go_router con redirecciones de auth, MFA y onboarding |
 | Backend | Supabase: Auth, PostgreSQL con RLS, Storage y Realtime |
-| Offline | Caché local del perfil (`shared_preferences`) con sincronización pendiente |
+| Offline | Caché local de perfil, tareas, eventos y suplementos con cola de cambios y Realtime |
+| Notificaciones | `flutter_local_notifications` + `timezone` (Android y Windows) |
 | Plataforma | `device_calendar_plus` (Android), Microsoft Graph y DPAPI vía FFI (Windows) |
 
 ## ✦ Hoja de ruta
@@ -184,10 +185,12 @@ lib/
 - [x] Onboarding adaptativo, perfil con foto y datos de Google
 - [x] Temas claro/oscuro con 7 paletas
 - [x] Calendario mensual y sincronización del calendario del teléfono con Windows
-- [ ] Tareas: prioridades, subtareas, recurrencia y reprogramación rápida
-- [ ] Suplementos: dosis, anclaje a rutinas, ciclos, adherencia y stock
-- [ ] Eventos con recordatorios escalonados y cuenta regresiva
-- [ ] Notificaciones locales (Android) y bandeja del sistema (Windows)
+- [x] Tareas: prioridades, subtareas, recurrencia y reprogramación rápida
+- [x] Suplementos y medicación: dosis, anclaje a rutinas, adherencia y stock
+- [x] Eventos con recordatorios escalonados, checklist y cuenta regresiva
+- [x] Foto, nota e icono personalizado en tareas, eventos y suplementos
+- [x] Notificaciones locales en Android y Windows con checklist del día
+- [ ] Bandeja del sistema (Windows) y ciclos de suplementos
 - [ ] Google Calendar/Tasks y Microsoft To Do
 
 ## ✦ Cómo contribuir

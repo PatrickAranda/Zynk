@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import '../data/auth_repository.dart';
 import '../domain/auth_error_messages.dart';
 import 'mfa_controller.dart';
@@ -76,6 +78,9 @@ class _EnrollFormState extends ConsumerState<_EnrollForm> {
   Widget build(BuildContext context) {
     final state = ref.watch(mfaControllerProvider);
     final controller = ref.read(mfaControllerProvider.notifier);
+    ref.listen(mfaControllerProvider.select((s) => s.error), (prev, next) {
+      if (next != null && next != prev) ref.toast.error(next);
+    });
     final textTheme = Theme.of(context).textTheme;
     void verify() =>
         controller.verify(_code.text, factorId: widget.enrollment.factorId);
@@ -124,13 +129,13 @@ class _EnrollFormState extends ConsumerState<_EnrollForm> {
 
 /// Shows the secret for manual entry when the QR can't be scanned (e.g. the
 /// authenticator lives on the same PC).
-class _SecretTile extends StatelessWidget {
+class _SecretTile extends ConsumerWidget {
   const _SecretTile({required this.secret});
 
   final String secret;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('¿No puedes escanear? Usa esta clave'),
@@ -141,8 +146,7 @@ class _SecretTile extends StatelessWidget {
         onPressed: () async {
           await Clipboard.setData(ClipboardData(text: secret));
           if (!context.mounted) return;
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Clave copiada')));
+          ref.toast.success('Clave copiada');
         },
       ),
     );

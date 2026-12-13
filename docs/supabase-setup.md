@@ -166,6 +166,19 @@ con sesión `aal2`. Con la integración de GitHub se aplica sola al fusionar; si
 ella, pégala en **SQL Editor** como en la sección 3. Comprueba en **Storage**
 que aparece el bucket `avatars` marcado como privado.
 
+## 8b. Tareas, eventos, suplementos y fotos adjuntas
+
+La migración `20261216000000_planner_items.sql` agrega a `tasks`,
+`calendar_events` y `supplements` las columnas de icono, color, nota y foto,
+la medicación (`supplements.kind`), varias tomas al día (`dose_times`), la
+rutina de entrenamiento, el gimnasio, las clases, las evaluaciones y el horario
+laboral en `user_profiles`, y el bucket privado **`attachments`** (PNG/JPEG/WebP,
+máx. 5 MB) con las mismas reglas que `avatars`.
+
+Se puede ejecutar dos veces sin error: si quieres probar un PR antes de
+fusionarlo, pégala en **SQL Editor** y la integración de GitHub la volverá a
+aplicar sin problemas al fusionar.
+
 ## 9. Verificación rápida
 
 1. **Authentication → Users → Add user → Create new user** con un correo de

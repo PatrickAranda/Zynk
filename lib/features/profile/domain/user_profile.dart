@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'routine.dart';
+
 /// What the user mainly does during the week.
 enum Occupation {
   student('Estudiante', Icons.school_outlined),
@@ -215,6 +217,13 @@ class UserProfile {
     this.themePalette,
     this.compact = false,
     this.onboardingCompletedAt,
+    this.trainingPlan = const {},
+    this.trainingTime,
+    this.gym,
+    this.classSchedule = const [],
+    this.evaluations = const [],
+    this.workHours = const [],
+    this.checklistNotification = true,
   });
 
   final String? fullName;
@@ -247,6 +256,60 @@ class UserProfile {
   final bool compact;
 
   final DateTime? onboardingCompletedAt;
+
+  /// Routine per training day (ISO weekday -> "Pecho", "Piernas"...).
+  final Map<int, String> trainingPlan;
+
+  /// Usual training time, used for the "hoy te toca..." reminder and the
+  /// pre/post-workout supplements.
+  final TimeOfDay? trainingTime;
+  final GymPlace? gym;
+
+  /// Weekly classes (students).
+  final List<WeeklySlot> classSchedule;
+
+  /// Upcoming tests and assignments (students).
+  final List<SchoolEvaluation> evaluations;
+
+  /// Exact work hours per weekday (workers).
+  final List<WeeklySlot> workHours;
+
+  /// Keep a notification with today's checklist (Android).
+  final bool checklistNotification;
+
+  bool get studies =>
+      occupation == Occupation.student ||
+      occupation == Occupation.studentWorker;
+
+  bool get works =>
+      occupation == Occupation.worker || occupation == Occupation.studentWorker;
+
+  /// Routine planned for [day], if it is a training day.
+  String? routineOn(DateTime day) {
+    if (!isTrainingDay(day)) return null;
+    final r = trainingPlan[day.weekday]?.trim();
+    return r == null || r.isEmpty ? null : r;
+  }
+
+  /// "Hoy te toca pecho en Smart Fit" for a training [day], else null.
+  String? trainingMessage(DateTime day) {
+    if (!isTrainingDay(day)) return null;
+    final routine = routineOn(day);
+    final where = gym == null ? '' : ' en ${gym!.name}';
+    return routine == null
+        ? 'Hoy te toca entrenar$where'
+        : 'Hoy te toca ${routine.toLowerCase()}$where';
+  }
+
+  List<WeeklySlot> classesOn(DateTime day) => [
+    for (final c in classSchedule)
+      if (c.weekday == day.weekday) c,
+  ]..sort(WeeklySlot.compare);
+
+  List<WeeklySlot> workOn(DateTime day) => [
+    for (final w in workHours)
+      if (w.weekday == day.weekday) w,
+  ]..sort(WeeklySlot.compare);
 
   bool get onboarded => onboardingCompletedAt != null;
 
@@ -292,6 +355,14 @@ class UserProfile {
     String? themePalette,
     bool? compact,
     DateTime? onboardingCompletedAt,
+    Map<int, String>? trainingPlan,
+    TimeOfDay? trainingTime,
+    GymPlace? gym,
+    bool clearGym = false,
+    List<WeeklySlot>? classSchedule,
+    List<SchoolEvaluation>? evaluations,
+    List<WeeklySlot>? workHours,
+    bool? checklistNotification,
   }) => UserProfile(
     fullName: fullName ?? this.fullName,
     birthDate: birthDate ?? this.birthDate,
@@ -314,6 +385,13 @@ class UserProfile {
     themePalette: themePalette ?? this.themePalette,
     compact: compact ?? this.compact,
     onboardingCompletedAt: onboardingCompletedAt ?? this.onboardingCompletedAt,
+    trainingPlan: trainingPlan ?? this.trainingPlan,
+    trainingTime: trainingTime ?? this.trainingTime,
+    gym: clearGym ? null : gym ?? this.gym,
+    classSchedule: classSchedule ?? this.classSchedule,
+    evaluations: evaluations ?? this.evaluations,
+    workHours: workHours ?? this.workHours,
+    checklistNotification: checklistNotification ?? this.checklistNotification,
   );
 
   /// Copy with a different (or no) temporary mode.
@@ -339,6 +417,13 @@ class UserProfile {
     themePalette: themePalette,
     compact: compact,
     onboardingCompletedAt: onboardingCompletedAt,
+    trainingPlan: trainingPlan,
+    trainingTime: trainingTime,
+    gym: gym,
+    classSchedule: classSchedule,
+    evaluations: evaluations,
+    workHours: workHours,
+    checklistNotification: checklistNotification,
   );
 
   /// Row for `user_profiles` (snake_case). `user_id` is filled by the caller.
@@ -364,6 +449,16 @@ class UserProfile {
     'theme_palette': themePalette,
     'density_mode': compact ? 'compact' : 'comfortable',
     'onboarding_completed_at': onboardingCompletedAt?.toUtc().toIso8601String(),
+    'training_plan': {
+      for (final e in trainingPlan.entries)
+        if (e.value.trim().isNotEmpty) '${e.key}': e.value.trim(),
+    },
+    'training_time': trainingTime == null ? null : _time(trainingTime!),
+    'gym': gym?.toJson(),
+    'class_schedule': [for (final c in classSchedule) c.toJson()],
+    'evaluations': [for (final e in evaluations) e.toJson()],
+    'work_hours': [for (final w in workHours) w.toJson()],
+    'checklist_notification': checklistNotification,
   };
 
   factory UserProfile.fromJson(Map<String, Object?> json) {
@@ -408,6 +503,28 @@ class UserProfile {
       onboardingCompletedAt: DateTime.tryParse(
         '${json['onboarding_completed_at'] ?? ''}',
       ),
+      trainingPlan: {
+        if (json['training_plan'] case final Map plan)
+          for (final e in plan.entries)
+            if (int.tryParse('${e.key}') case final int day
+                when day >= 1 && day <= 7 && e.value is String)
+              day: e.value as String,
+      },
+      trainingTime: _parseTime(json['training_time']),
+      gym: GymPlace.fromJson(json['gym']),
+      classSchedule: [
+        for (final c in (json['class_schedule'] as List?) ?? const [])
+          ?WeeklySlot.fromJson(c),
+      ],
+      evaluations: [
+        for (final e in (json['evaluations'] as List?) ?? const [])
+          ?SchoolEvaluation.fromJson(e),
+      ],
+      workHours: [
+        for (final w in (json['work_hours'] as List?) ?? const [])
+          ?WeeklySlot.fromJson(w),
+      ],
+      checklistNotification: json['checklist_notification'] != false,
     );
   }
 

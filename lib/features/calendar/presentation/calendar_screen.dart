@@ -12,13 +12,14 @@ import '../domain/external_event.dart';
 import '../domain/month_grid.dart';
 import 'calendar_sync_controller.dart';
 import 'calendar_view_controller.dart';
+import 'zynk_calendar_items.dart';
 import 'widgets/calendar_connect_card.dart';
 import 'widgets/month_view.dart';
 
 /// Full month calendar with time navigation and the selected day's events.
 /// Phone: month on top, day list below. Desktop: month and day side by side.
-/// For now it shows the connected outside calendars; Zynk's own blocks,
-/// tasks and supplements join it later.
+/// Shows Zynk's own events, dated tasks and evaluations together with the
+/// connected outside calendars.
 class CalendarScreen extends ConsumerWidget {
   const CalendarScreen({super.key});
 
@@ -34,7 +35,10 @@ class CalendarScreen extends ConsumerWidget {
     final sync = ref.watch(calendarSyncProvider);
     final range = MonthGrid.gridRange(view.month);
     final result = ref.watch(externalEventsInRangeProvider(range));
-    final events = result.value?.events ?? const <ExternalEvent>[];
+    final events = [
+      ...?result.value?.events,
+      ...ref.watch(zynkCalendarItemsProvider(range)),
+    ]..sort((a, b) => a.start.compareTo(b.start));
     final failures = result.value?.failures ?? const <String>[];
     final days = MonthGrid.gridDays(view.month);
     final byDay = eventsByDay(events, days);
@@ -232,15 +236,7 @@ class _DayPanel extends StatelessWidget {
               : 'No se pudo leer: ${failures.join(', ')}.',
           onRetry: onRefresh,
         ),
-      if (!connected) ...[
-        const DashboardEmpty(
-          text:
-              'Conecta tus calendarios para ver tus citas junto a tus tareas, '
-              'suplementos y eventos de Zynk.',
-        ),
-        const SizedBox(height: 12),
-        const CalendarConnectCard(),
-      ] else if (events.isEmpty)
+      if (events.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
           child: DashboardEmpty(text: 'Sin eventos este día.'),
@@ -251,6 +247,16 @@ class _DayPanel extends StatelessWidget {
             index: i,
             child: EventRow(event: e),
           ),
+      if (!connected) ...[
+        const SizedBox(height: 12),
+        const DashboardEmpty(
+          text:
+              'Conecta tus calendarios para ver tus citas junto a tus tareas, '
+              'suplementos y eventos de Zynk.',
+        ),
+        const SizedBox(height: 12),
+        const CalendarConnectCard(),
+      ],
     ];
 
     return RefreshIndicator(

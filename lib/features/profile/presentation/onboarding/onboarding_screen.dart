@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/toast.dart';
+
 import '../../../../app/router/routes.dart';
 import '../../../../core/widgets/adaptive_shell.dart';
 import '../../../../core/widgets/zynk_logo.dart';
@@ -20,6 +22,9 @@ class OnboardingScreen extends ConsumerWidget {
 
   Future<void> _finish(BuildContext context, WidgetRef ref) async {
     await ref.read(onboardingControllerProvider.notifier).finish();
+    ref.toast.success(
+      editing ? 'Perfil actualizado' : '¡Listo! Zynk ya se adaptó a tu rutina',
+    );
     if (!context.mounted) return;
     if (editing && context.canPop()) {
       context.pop();

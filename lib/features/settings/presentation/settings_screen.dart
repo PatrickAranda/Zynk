@@ -3,12 +3,19 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/routes.dart';
+import '../../../core/reminders/notification_service.dart';
+import '../../../core/reminders/reminder_scheduler.dart';
+import '../../../core/services/platform_info.dart';
 import '../../../core/widgets/entrance.dart';
+import '../../../core/widgets/toast.dart';
 import '../../calendar/presentation/widgets/calendar_connect_card.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
 import 'appearance_controller.dart';
 import 'widgets/appearance_pickers.dart';
+import 'widgets/reminder_sound_tile.dart';
+import 'widgets/scheduled_reminders_tile.dart';
+import 'widgets/sync_status_card.dart';
 
 /// App settings: appearance, reminders, calendars and account shortcuts.
 class SettingsScreen extends ConsumerWidget {
@@ -51,6 +58,9 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 20),
+      const SectionHeader(title: 'Sincronización'),
+      const SyncStatusCard(),
+      const SizedBox(height: 20),
       const SectionHeader(title: 'Recordatorios'),
       Card(
         child: Column(
@@ -60,8 +70,12 @@ class SettingsScreen extends ConsumerWidget {
               title: const Text('Activar recordatorios'),
               subtitle: const Text('Tareas, suplementos y eventos'),
               value: profile.remindersEnabled,
-              onChanged: (v) =>
-                  profiles.update((p) => p.copyWith(remindersEnabled: v)),
+              onChanged: (v) async {
+                await profiles.update((p) => p.copyWith(remindersEnabled: v));
+                ref.toast.success(
+                  v ? 'Recordatorios activados' : 'Recordatorios desactivados',
+                );
+              },
             ),
             AnimatedCrossFade(
               duration: const Duration(milliseconds: 250),
@@ -72,12 +86,62 @@ class SettingsScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: _ToneSelector(
                   value: profile.notificationTone,
-                  onChanged: (t) =>
-                      profiles.update((p) => p.copyWith(notificationTone: t)),
+                  onChanged: (t) async {
+                    await profiles.update(
+                      (p) => p.copyWith(notificationTone: t),
+                    );
+                    ref.toast.info('Avisos en modo ${t.label.toLowerCase()}');
+                  },
                 ),
               ),
               secondChild: const SizedBox(width: double.infinity),
             ),
+            if (ref.watch(supportsOngoingNotificationProvider))
+              SwitchListTile(
+                secondary: const Icon(Icons.checklist),
+                title: const Text('Checklist fija en notificaciones'),
+                subtitle: const Text(
+                  'Muestra lo que te queda hoy en la barra de notificaciones',
+                ),
+                value: profile.checklistNotification,
+                onChanged: profile.remindersEnabled
+                    ? (v) async {
+                        await profiles.update(
+                          (p) => p.copyWith(checklistNotification: v),
+                        );
+                        ref.toast.success(
+                          v
+                              ? 'Checklist fija activada'
+                              : 'Checklist fija desactivada',
+                        );
+                      }
+                    : null,
+              ),
+            if (NotificationService.supported)
+              ReminderSoundTile(enabled: profile.remindersEnabled),
+            if (NotificationService.supported) const ScheduledRemindersTile(),
+            if (NotificationService.supported)
+              ListTile(
+                leading: const Icon(Icons.notification_add_outlined),
+                title: const Text('Probar recordatorios'),
+                subtitle: const Text(
+                  'Pide permiso si falta y muestra una notificación de prueba',
+                ),
+                onTap: () async {
+                  final service = ref.read(notificationServiceProvider);
+                  if (!service.isReady) await service.init();
+                  final allowed = await service.requestPermissions();
+                  if (!allowed) {
+                    ref.toast.warning(
+                      'Notificaciones bloqueadas: actívalas en los ajustes del sistema.',
+                    );
+                    return;
+                  }
+                  await service.showTest();
+                  ref.read(reminderClockProvider.notifier).tick();
+                  ref.toast.success('Notificación de prueba enviada');
+                },
+              ),
           ],
         ),
       ),

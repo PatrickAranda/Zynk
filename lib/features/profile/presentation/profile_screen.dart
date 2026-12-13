@@ -2,10 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import '../../../app/router/routes.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../auth/data/auth_repository.dart';
+import '../domain/routine.dart';
 import '../domain/user_profile.dart';
 import 'profile_controller.dart';
 import 'widgets/avatar_picker.dart';
@@ -131,6 +134,7 @@ class _Header extends ConsumerWidget {
     await ref
         .read(profileControllerProvider.notifier)
         .update((p) => p.copyWith(fullName: name.trim()));
+    ref.toast.success('Nombre actualizado');
   }
 
   Future<void> _editBirthday(BuildContext context, WidgetRef ref) async {
@@ -164,6 +168,7 @@ class _Header extends ConsumerWidget {
     await ref
         .read(profileControllerProvider.notifier)
         .update((p) => p.copyWith(birthDate: date));
+    ref.toast.success('Fecha de nacimiento guardada');
   }
 
   @override
@@ -277,10 +282,44 @@ class _LifestyleCard extends StatelessWidget {
                 p.trainingDays
                     .map((d) => EsDate.weekdays[d - 1].substring(0, 3))
                     .join(', '),
+                if (p.trainingTime != null) EsDate.time(p.trainingTime!),
+                if (p.gym != null) p.gym!.name,
                 if (p.sports.isNotEmpty) p.sports.join(', '),
               ].join(' · ')
             : 'No entrenas por ahora',
       ),
+      if (p.trains && p.trainingPlan.isNotEmpty)
+        (
+          Icons.event_repeat,
+          'Rutina',
+          [
+            for (final d in [...p.trainingDays]..sort())
+              if (p.trainingPlan[d] != null)
+                '${EsDate.weekdayShort[d - 1]}: ${p.trainingPlan[d]}',
+          ].join(' · '),
+        ),
+      if (p.studies)
+        (
+          Icons.school_outlined,
+          'Clases y evaluaciones',
+          [
+            p.classSchedule.isEmpty
+                ? 'Sin clases cargadas'
+                : 'Clases: ${{for (final c in p.classSchedule) c.weekday}.map((d) => EsDate.weekdayShort[d - 1]).join(' ')}',
+            '${p.evaluations.length} evaluaciones',
+          ].join(' · '),
+        ),
+      if (p.works)
+        (
+          Icons.work_history_outlined,
+          'Horario laboral',
+          p.workHours.isEmpty
+              ? 'Sin definir'
+              : [
+                  for (final w in [...p.workHours]..sort(WeeklySlot.compare))
+                    '${EsDate.weekdayShort[w.weekday - 1]} ${w.range}',
+                ].join(' · '),
+        ),
       (
         Icons.medication_outlined,
         'Suplementos',

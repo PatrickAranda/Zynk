@@ -10,6 +10,7 @@ import '../profile_controller.dart';
 import '../widgets/avatar_picker.dart';
 import '../widgets/birth_date_field.dart';
 import '../widgets/form_controls.dart';
+import '../widgets/routine_editors.dart';
 import 'onboarding_controller.dart';
 
 /// Body of one onboarding step.
@@ -164,9 +165,33 @@ class OnboardingStepView extends ConsumerWidget {
         const SizedBox(height: 10),
       ],
       Reveal(
+        visible: a.studies,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 12),
+            const SectionHeader(title: '¿Qué días tienes clases?'),
+            WeeklySlotsEditor(
+              slots: a.classSchedule,
+              labelHint: 'Asignatura',
+              addLabel: 'Agregar clase',
+              defaultStart: const TimeOfDay(hour: 8, minute: 30),
+              defaultEnd: const TimeOfDay(hour: 10, minute: 0),
+              onChanged: (v) => edit((p) => p.copyWith(classSchedule: v)),
+            ),
+            const SizedBox(height: 16),
+            const SectionHeader(title: 'Evaluaciones próximas'),
+            EvaluationsEditor(
+              evaluations: a.evaluations,
+              onChanged: (v) => edit((p) => p.copyWith(evaluations: v)),
+            ),
+          ],
+        ),
+      ),
+      Reveal(
         visible: works,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 12),
             const SectionHeader(title: 'Tu jornada'),
@@ -181,6 +206,13 @@ class OnboardingStepView extends ConsumerWidget {
                     onSelected: (_) => edit((p) => p.copyWith(workSchedule: s)),
                   ),
               ],
+            ),
+            const SizedBox(height: 16),
+            const SectionHeader(title: 'Tu horario laboral exacto'),
+            WeeklySlotsEditor(
+              slots: a.workHours,
+              addLabel: 'Agregar horario',
+              onChanged: (v) => edit((p) => p.copyWith(workHours: v)),
             ),
           ],
         ),
@@ -213,6 +245,49 @@ class OnboardingStepView extends ConsumerWidget {
               selected: a.trainingDays,
               onChanged: (d) => edit((p) => p.copyWith(trainingDays: d)),
             ),
+            const SizedBox(height: 16),
+            const SectionHeader(title: '¿Qué rutina haces cada día?'),
+            TrainingPlanEditor(
+              days: a.trainingDays,
+              plan: a.trainingPlan,
+              onChanged: (v) => edit((p) => p.copyWith(trainingPlan: v)),
+            ),
+            const SizedBox(height: 16),
+            TimeTile(
+              icon: Icons.schedule,
+              label: '¿A qué hora entrenas?',
+              value: a.trainingTime ?? const TimeOfDay(hour: 19, minute: 0),
+              onChanged: (t) => edit((p) => p.copyWith(trainingTime: t)),
+            ),
+            const SizedBox(height: 16),
+            const SectionHeader(title: '¿Dónde entrenas?'),
+            GymPicker(
+              gym: a.gym,
+              onChanged: (g) => edit(
+                (p) =>
+                    g == null ? p.copyWith(clearGym: true) : p.copyWith(gym: g),
+              ),
+            ),
+            if (a.trainingMessage(_nextTrainingDay(a)) case final String m)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.notifications_active_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Te avisaremos así: “$m”',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 16),
             const SectionHeader(title: '¿Qué practicas?'),
             Wrap(
@@ -400,7 +475,20 @@ class OnboardingStepView extends ConsumerWidget {
           Icons.fitness_center,
           'Entrenas ${a.trainingDays.map((d) => EsDate.weekdayShort[d - 1]).join(' ')}',
         ),
+      for (final e in a.trainingPlan.entries)
+        if (a.trainingDays.contains(e.key))
+          (Icons.event_repeat, '${EsDate.weekdayShort[e.key - 1]}: ${e.value}'),
+      if (a.gym != null) (Icons.location_on_outlined, a.gym!.name),
       for (final s in a.sports) (Icons.sports, s),
+      if (a.studies && a.classSchedule.isNotEmpty)
+        (Icons.school_outlined, '${a.classSchedule.length} clases a la semana'),
+      if (a.studies && a.evaluations.isNotEmpty)
+        (Icons.quiz_outlined, '${a.evaluations.length} evaluaciones'),
+      if (a.works && a.workHours.isNotEmpty)
+        (
+          Icons.work_history_outlined,
+          'Horario laboral: ${a.workHours.length} bloques',
+        ),
       if (a.takesSupplements) (Icons.medication_outlined, 'Suplementos'),
       (
         Icons.bedtime_outlined,
@@ -438,6 +526,16 @@ class OnboardingStepView extends ConsumerWidget {
       ),
     ];
   }
+}
+
+/// Next training day from today, to preview the reminder.
+DateTime _nextTrainingDay(UserProfile a) {
+  final now = DateTime.now();
+  for (var i = 0; i < 7; i++) {
+    final d = DateTime(now.year, now.month, now.day + i);
+    if (a.trainingDays.contains(d.weekday)) return d;
+  }
+  return now;
 }
 
 class _NameField extends StatefulWidget {

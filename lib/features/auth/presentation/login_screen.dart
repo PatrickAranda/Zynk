@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import 'login_controller.dart';
 import 'widgets/auth_layout.dart';
 import 'widgets/otp_code_field.dart';
@@ -13,6 +15,9 @@ class LoginScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(loginControllerProvider);
+    ref.listen(loginControllerProvider.select((s) => s.error), (prev, next) {
+      if (next != null && next != prev) ref.toast.error(next);
+    });
     return state.awaitingCode
         ? _ConfirmEmailView(state: state)
         : _CredentialsView(state: state);
