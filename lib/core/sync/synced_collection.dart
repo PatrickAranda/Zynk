@@ -11,6 +11,7 @@ import '../../features/auth/domain/auth_gate.dart';
 import '../services/local_store.dart';
 import '../services/supabase_service.dart';
 import '../widgets/toast.dart';
+import 'sync_status.dart';
 
 /// A row that can be cached on the device and synced to a Supabase table.
 abstract interface class SyncRecord {
@@ -84,8 +85,12 @@ abstract class SyncedCollection<T extends SyncRecord>
   late String _owner;
   SupabaseClient? _client;
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
+  Timer? _reconnectTimer;
+  Timer? _retryTimer;
+  int _reconnectAttempts = 0;
+  int _retryAttempts = 0;
   bool _flushing = false;
-  bool _warnedOffline = false;
+  SyncProblem? _warned;
 
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
   String get _cacheKey => 'sync.v1.$table.$_owner';
@@ -102,15 +107,23 @@ abstract class SyncedCollection<T extends SyncRecord>
     final client = ref.watch(supabaseClientProvider);
     _owner = userId ?? 'local';
     _client = gate == AuthGate.ready && userId != null ? client : null;
-    _warnedOffline = false;
+    _warned = null;
+    _reconnectAttempts = 0;
+    _retryAttempts = 0;
     ref.onDispose(() {
       _sub?.cancel();
       _sub = null;
+      _reconnectTimer?.cancel();
+      _retryTimer?.cancel();
     });
 
     final rows = _readCache();
     if (_client != null) {
       Future.microtask(_connect);
+    } else {
+      Future.microtask(() {
+        if (ref.mounted) ref.read(syncStatusProvider.notifier).forget(table);
+      });
     }
     return _toItems(rows);
   }
@@ -157,6 +170,18 @@ abstract class SyncedCollection<T extends SyncRecord>
   /// Pushes queued changes now (e.g. when the app comes back online).
   Future<void> flush() => _flush();
 
+  /// Reloads everything from Supabase and pushes queued changes: used when
+  /// the app returns to the foreground, since the live connection may have
+  /// been dropped while it was in the background.
+  Future<void> refresh() async {
+    if (_client == null || !ref.mounted) return;
+    _reconnectTimer?.cancel();
+    await _sub?.cancel();
+    _sub = null;
+    _reconnectAttempts = 0;
+    await _connect();
+  }
+
   // --- Internals --------------------------------------------------------------
 
   Map<String, Object?> _withMeta(Map<String, Object?> row) => {
@@ -186,6 +211,7 @@ abstract class SyncedCollection<T extends SyncRecord>
     await _writeCache(rows);
     final pending = _readPending()..addAll(ops);
     await _writePending(pending);
+    _report((s) => s.copyWith(pending: pending.length));
     unawaited(_flush());
   }
 
@@ -225,20 +251,44 @@ abstract class SyncedCollection<T extends SyncRecord>
           jsonEncode({for (final e in pending.entries) e.key: e.value.name}),
         );
 
-  void _connect() {
+  Future<void> _connect() async {
     final client = _client;
     if (client == null || !ref.mounted || _sub != null) return;
+    // Supabase only hands the socket a new token on sign-in or refresh, not
+    // after the MFA step, so the socket may still carry the aal1 token that
+    // RLS rejects. Give it the current one before subscribing.
+    final token = client.auth.currentSession?.accessToken;
+    if (token != null) {
+      try {
+        await client.realtime.setAuth(token);
+      } catch (e) {
+        debugPrint('$table realtime auth failed: $e');
+      }
+    }
+    if (!ref.mounted || _client != client || _sub != null) return;
     final query =
         streamQuery(client) ?? client.from(table).stream(primaryKey: ['id']);
-    _sub = query.listen(
-      _onRemote,
-      onError: (Object e) => debugPrint('$table realtime error: $e'),
-    );
+    _sub = query.listen(_onRemote, onError: _onStreamError);
+    _report((s) => s.copyWith(pending: _readPending().length));
     unawaited(_flush());
+  }
+
+  void _onStreamError(Object error) {
+    debugPrint('$table realtime error: $error');
+    _report((s) => s.copyWith(live: false));
+    unawaited(_sub?.cancel());
+    _sub = null;
+    _reconnectTimer?.cancel();
+    final seconds = (5 * (1 << _reconnectAttempts.clamp(0, 4))).clamp(5, 60);
+    _reconnectAttempts++;
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      if (ref.mounted) unawaited(_connect());
+    });
   }
 
   Future<void> _onRemote(List<Map<String, dynamic>> remote) async {
     if (!ref.mounted) return;
+    _reconnectAttempts = 0;
     final merged = mergeRows(
       local: _rows(),
       remote: [for (final r in remote) r.cast<String, Object?>()],
@@ -246,7 +296,15 @@ abstract class SyncedCollection<T extends SyncRecord>
     );
     state = _toItems(merged);
     await _writeCache(merged);
-    if (_readPending().isNotEmpty) unawaited(_flush());
+    final pending = _readPending();
+    _report(
+      (s) => s.copyWith(
+        live: true,
+        pending: pending.length,
+        lastSyncedAt: DateTime.now(),
+      ),
+    );
+    if (pending.isNotEmpty) unawaited(_flush());
   }
 
   Future<void> _flush() async {
@@ -275,23 +333,75 @@ abstract class SyncedCollection<T extends SyncRecord>
       }
       if (!ref.mounted || _owner != owner) return;
       // Drop only what was sent; newer edits made meanwhile stay queued.
+      // Upserts whose row vanished locally were dropped from the batch above
+      // and are cleared too.
       final now = _readPending();
       for (final e in pending.entries) {
         if (now[e.key] == e.value) now.remove(e.key);
       }
       await _writePending(now);
-      _warnedOffline = false;
+      _retryTimer?.cancel();
+      _retryAttempts = 0;
+      if (_warned != null && now.isEmpty) {
+        ref.toast.success('${syncTableLabel(table)}: sincronizado');
+      }
+      _warned = null;
+      _report(
+        (s) => s.copyWith(
+          pending: now.length,
+          clearProblem: true,
+          lastSyncedAt: DateTime.now(),
+        ),
+      );
     } catch (e) {
       debugPrint('$table push failed: $e');
-      if (ref.mounted && !_warnedOffline) {
-        _warnedOffline = true;
-        ref.toast.warning(
-          'Sin conexión: guardado en este dispositivo, se sincronizará luego.',
-        );
-      }
+      if (ref.mounted) _onPushFailed(e);
     } finally {
       _flushing = false;
     }
+  }
+
+  void _onPushFailed(Object error) {
+    final problem = classifySyncError(error);
+    final detail = describeSyncError(error);
+    _report(
+      (s) => s.copyWith(
+        pending: _readPending().length,
+        problem: problem,
+        detail: detail,
+      ),
+    );
+    if (_warned != problem) {
+      _warned = problem;
+      final label = syncTableLabel(table);
+      switch (problem) {
+        case SyncProblem.offline:
+          ref.toast.warning(
+            'Sin conexión: guardado en este dispositivo, se sincronizará luego.',
+          );
+        case SyncProblem.schema:
+          ref.toast.error(
+            '$label no se sincroniza: falta aplicar la última migración de '
+            'Supabase. Revisa Ajustes → Sincronización.',
+          );
+        case SyncProblem.rejected:
+          ref.toast.error(
+            '$label no se sincroniza: Supabase rechazó el cambio ($detail).',
+          );
+      }
+    }
+    // Keep trying in the background, slower each time (20 s up to 5 min).
+    _retryTimer?.cancel();
+    final seconds = (20 * (1 << _retryAttempts.clamp(0, 4))).clamp(20, 300);
+    _retryAttempts++;
+    _retryTimer = Timer(Duration(seconds: seconds), () {
+      if (ref.mounted) unawaited(_flush());
+    });
+  }
+
+  void _report(SyncTableStatus Function(SyncTableStatus) change) {
+    if (!ref.mounted || _client == null) return;
+    ref.read(syncStatusProvider.notifier).update(table, change);
   }
 }
 

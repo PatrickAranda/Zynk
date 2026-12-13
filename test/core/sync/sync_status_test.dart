@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zynk/core/reminders/reminder_sound.dart';
+import 'package:zynk/core/sync/sync_status.dart';
+
+void main() {
+  test('Supabase errors are told apart from being offline', () {
+    expect(
+      classifySyncError(
+        const PostgrestException(
+          message:
+              "Could not find the 'has_due_time' column of 'tasks' in "
+              'the schema cache',
+          code: 'PGRST204',
+        ),
+      ),
+      SyncProblem.schema,
+    );
+    expect(
+      classifySyncError(
+        const PostgrestException(
+          message: 'new row violates row-level security policy',
+          code: '42501',
+        ),
+      ),
+      SyncProblem.rejected,
+    );
+    expect(
+      classifySyncError(Exception('Failed host lookup')),
+      SyncProblem.offline,
+    );
+  });
+
+  test('sound settings survive a round trip and pick their own channel', () {
+    const s = ReminderSoundSettings(
+      style: ReminderStyle.alarm,
+      androidSound: AndroidReminderSound.pop,
+      windowsSound: WindowsReminderSound.alarm2,
+      accent: 0xFF0E9F6E,
+    );
+    final back = ReminderSoundSettings.fromJson(s.toJson());
+    expect(back.style, ReminderStyle.alarm);
+    expect(back.androidSound, AndroidReminderSound.pop);
+    expect(back.windowsSound, WindowsReminderSound.alarm2);
+    expect(back.accent, 0xFF0E9F6E);
+    expect(back.androidChannelId, 'rem_alarm_pop');
+    expect(
+      const ReminderSoundSettings().androidChannelId,
+      'rem_notification_chime',
+    );
+  });
+}

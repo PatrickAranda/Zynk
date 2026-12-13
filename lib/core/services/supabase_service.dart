@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -13,7 +16,27 @@ Future<bool> initSupabase() async {
     url: Env.supabaseUrl,
     publishableKey: Env.supabasePublishableKey,
   );
+  _keepRealtimeTokenFresh(Supabase.instance.client);
   return true;
+}
+
+/// Supabase updates the Realtime token on sign-in and refresh only. After
+/// the MFA step the session is upgraded to `aal2`, but the socket would keep
+/// the `aal1` token, and RLS (which requires aal2) would hide every change
+/// made on the other device. Forward the upgraded token too.
+void _keepRealtimeTokenFresh(SupabaseClient client) {
+  client.auth.onAuthStateChange.listen((data) {
+    final token = data.session?.accessToken;
+    if (token == null) return;
+    if (data.event == AuthChangeEvent.mfaChallengeVerified ||
+        data.event == AuthChangeEvent.userUpdated) {
+      unawaited(
+        client.realtime.setAuth(token).catchError((Object e) {
+          debugPrint('Realtime token update failed: $e');
+        }),
+      );
+    }
+  }, onError: (Object _) {});
 }
 
 /// Whether Supabase was initialized. Overridden in `main.dart`.
