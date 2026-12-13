@@ -27,6 +27,12 @@ Usa OAuth con PKCE como *cliente público*: **no hay secreto**, solo un
 
 ## 2. Configurar la app
 
+Requisito para compilar en Windows: el componente **C++ ATL** de Visual Studio
+(lo usa el almacén seguro). *Visual Studio Installer → Modificar → Componentes
+individuales →* busca **ATL** y marca *C++ ATL para las herramientas de
+compilación v14x más recientes (x86 y x64)*.
+
+
 En `config/dev.json` añade:
 
 ```json
