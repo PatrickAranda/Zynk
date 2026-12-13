@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/services/local_store.dart';
+import '../../../core/services/secret_store.dart';
 import '../domain/external_event.dart';
 import 'microsoft_calendar_client.dart';
 
@@ -89,11 +90,16 @@ Color? parseHexColor(String? hex) {
   return v == null || h.length != 8 ? null : Color(v);
 }
 
-final microsoftCalendarClientProvider = Provider<MicrosoftCalendarClient?>(
-  (ref) => Env.hasMicrosoftCalendar
-      ? MicrosoftCalendarClient(clientId: Env.microsoftClientId)
-      : null,
-);
+final microsoftCalendarClientProvider = Provider<MicrosoftCalendarClient?>((
+  ref,
+) {
+  final secrets = ref.watch(secretStoreProvider);
+  if (!Env.hasMicrosoftCalendar || secrets == null) return null;
+  return MicrosoftCalendarClient(
+    clientId: Env.microsoftClientId,
+    storage: secrets,
+  );
+});
 
 final externalCalendarRepositoryProvider = Provider<ExternalCalendarRepository>(
   (ref) => ExternalCalendarRepository(

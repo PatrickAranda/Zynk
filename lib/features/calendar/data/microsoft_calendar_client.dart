@@ -2,26 +2,26 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/loopback_oauth_server.dart';
+import '../../../core/services/secret_store.dart';
 import '../domain/external_event.dart';
 
 /// Reads the user's Outlook / Windows calendar through Microsoft Graph.
 ///
 /// OAuth 2.0 authorization code + PKCE as a public client (no secret): the
 /// browser returns to a loopback server on this PC. The refresh token is
-/// kept in the OS secure storage (DPAPI on Windows); access tokens only in
+/// encrypted with Windows DPAPI ([SecretStore]); access tokens only in
 /// memory.
 class MicrosoftCalendarClient {
   MicrosoftCalendarClient({
     required this.clientId,
-    FlutterSecureStorage? storage,
+    required SecretStore storage,
     http.Client? httpClient,
     LoopbackOAuthServer? loopback,
-  }) : _storage = storage ?? const FlutterSecureStorage(),
+  }) : _storage = storage, // ignore: prefer_initializing_formals
        _http = httpClient ?? http.Client(),
        _loopback =
            loopback ??
@@ -32,7 +32,7 @@ class MicrosoftCalendarClient {
            );
 
   final String clientId;
-  final FlutterSecureStorage _storage;
+  final SecretStore _storage;
   final http.Client _http;
   final LoopbackOAuthServer _loopback;
 
@@ -46,7 +46,7 @@ class MicrosoftCalendarClient {
   DateTime? _accessExpiry;
 
   /// Signed-in account (email) or null when not connected.
-  Future<String?> account() => _storage.read(key: _accountKey);
+  Future<String?> account() => _storage.read(_accountKey);
 
   /// Opens the Microsoft sign-in page and stores the refresh token.
   /// Returns the connected account's email.
@@ -85,15 +85,15 @@ class MicrosoftCalendarClient {
                 me['displayName'] ??
                 'Outlook')
             as String;
-    await _storage.write(key: _accountKey, value: email);
+    await _storage.write(_accountKey, email);
     return email;
   }
 
   Future<void> disconnect() async {
     _accessToken = null;
     _accessExpiry = null;
-    await _storage.delete(key: _refreshKey);
-    await _storage.delete(key: _accountKey);
+    await _storage.delete(_refreshKey);
+    await _storage.delete(_accountKey);
   }
 
   /// Events (recurring ones expanded) between [from] and [to].
@@ -147,7 +147,7 @@ class MicrosoftCalendarClient {
     if (token != null && expiry != null && DateTime.now().isBefore(expiry)) {
       return token;
     }
-    final refresh = await _storage.read(key: _refreshKey);
+    final refresh = await _storage.read(_refreshKey);
     if (refresh == null) {
       throw const MicrosoftCalendarException('Conecta tu cuenta de Outlook.');
     }
@@ -172,7 +172,7 @@ class MicrosoftCalendarClient {
     _accessExpiry = DateTime.now().add(Duration(seconds: seconds - 120));
     final refresh = body['refresh_token'];
     if (refresh is String) {
-      await _storage.write(key: _refreshKey, value: refresh);
+      await _storage.write(_refreshKey, refresh);
     }
   }
 

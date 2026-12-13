@@ -27,12 +27,6 @@ Usa OAuth con PKCE como *cliente público*: **no hay secreto**, solo un
 
 ## 2. Configurar la app
 
-Requisito para compilar en Windows: el componente **C++ ATL** de Visual Studio
-(lo usa el almacén seguro). *Visual Studio Installer → Modificar → Componentes
-individuales →* busca **ATL** y marca *C++ ATL para las herramientas de
-compilación v14x más recientes (x86 y x64)*.
-
-
 En `config/dev.json` añade:
 
 ```json
@@ -46,8 +40,8 @@ Conectar**. Se abre el navegador, inicias sesión, aceptas el permiso de leer
 tu calendario y vuelves a Zynk. Los eventos de los próximos 30 días aparecen
 en **Calendario** y en **Hoy**.
 
-- El *refresh token* se guarda cifrado en el almacén seguro de Windows
-  (`flutter_secure_storage`, DPAPI); nunca en Supabase ni en el repo.
+- El *refresh token* se guarda cifrado con DPAPI de Windows (solo tu usuario
+  de Windows en este PC puede descifrarlo); nunca en Supabase ni en el repo.
 - **Desconectar** borra el token del equipo. Para revocar el acceso del todo:
   <https://account.live.com/consent/Manage> (cuenta personal) o
   <https://myapps.microsoft.com> (cuenta de trabajo).
