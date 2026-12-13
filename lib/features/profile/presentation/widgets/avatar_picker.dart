@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/toast.dart';
+
 import '../../../../core/widgets/user_avatar.dart';
 import '../profile_controller.dart';
 
@@ -20,7 +22,6 @@ class AvatarPicker extends ConsumerWidget {
     WidgetRef ref,
     ImageSource source,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final file = await ImagePicker().pickImage(source: source);
       if (file == null) return;
@@ -28,9 +29,7 @@ class AvatarPicker extends ConsumerWidget {
           .read(profileControllerProvider.notifier)
           .setAvatar(await file.readAsBytes());
     } catch (e) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo cargar la foto.')),
-      );
+      ref.toast.error('No se pudo cargar la foto.');
     }
   }
 

@@ -21,6 +21,10 @@ abstract final class Env {
 
   static bool get hasMicrosoftCalendar => microsoftClientId.isNotEmpty;
 
+  /// Google Maps Platform key with only the Places API (New) enabled, used
+  /// to find the user's gym. Optional.
+  static const googleMapsApiKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+
   /// True when both Supabase values were provided at build time.
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;

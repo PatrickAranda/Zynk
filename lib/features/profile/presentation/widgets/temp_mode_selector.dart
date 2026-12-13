@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/toast.dart';
+
 import '../../domain/user_profile.dart';
 import '../profile_controller.dart';
 
@@ -27,7 +29,14 @@ class TempModeSelector extends ConsumerWidget {
                 showCheckmark: false,
                 label: Text(m.label),
                 selected: active == m,
-                onSelected: (on) => controller.setTempMode(on ? m : null),
+                onSelected: (on) async {
+                  await controller.setTempMode(on ? m : null);
+                  ref.toast.info(
+                    on
+                        ? '${m.label} activado: ajustamos tus avisos'
+                        : '${m.label} desactivado',
+                  );
+                },
               ),
             ),
         ],
