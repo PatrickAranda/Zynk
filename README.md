@@ -20,6 +20,7 @@ Login con **Google** y **Microsoft** vía Supabase Auth; integración futura con
 
 ## Puesta en marcha
 
+0. Configura Supabase siguiendo [docs/supabase-setup.md](docs/supabase-setup.md) (proyecto, claves, esquema con RLS, login con correo/Google y MFA).
 1. Copia `config/dev.example.json` a `config/dev.json` y rellena la URL y la *publishable/anon key* de tu proyecto Supabase. Ese archivo está ignorado por git; nunca subas la `service_role` key.
 2. Ejecuta:
 
