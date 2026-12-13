@@ -1,25 +1,79 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/routes.dart';
-import '../../../app/theme/module_colors.dart';
 import '../../../core/utils/date_format.dart';
+import '../../../core/widgets/adaptive_shell.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../dashboard/presentation/widgets/dashboard_card.dart';
 import '../domain/external_event.dart';
+import '../domain/month_grid.dart';
 import 'calendar_sync_controller.dart';
+import 'calendar_view_controller.dart';
 import 'widgets/calendar_connect_card.dart';
+import 'widgets/month_view.dart';
 
-/// Agenda of the next days. For now it shows the connected outside
-/// calendars; Zynk's own blocks, tasks and supplements join it later.
+/// Full month calendar with time navigation and the selected day's events.
+/// Phone: month on top, day list below. Desktop: month and day side by side.
+/// For now it shows the connected outside calendars; Zynk's own blocks,
+/// tasks and supplements join it later.
 class CalendarScreen extends ConsumerWidget {
   const CalendarScreen({super.key});
 
+  Future<void> _refresh(WidgetRef ref, DateTimeRange range) {
+    ref.invalidate(phoneMirrorSyncProvider);
+    return ref.refresh(externalEventsInRangeProvider(range).future);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(calendarViewProvider);
+    final controller = ref.read(calendarViewProvider.notifier);
     final sync = ref.watch(calendarSyncProvider);
-    final events = ref.watch(upcomingExternalEventsProvider);
+    final range = MonthGrid.gridRange(view.month);
+    final result = ref.watch(externalEventsInRangeProvider(range));
+    final events = result.value?.events ?? const <ExternalEvent>[];
+    final failures = result.value?.failures ?? const <String>[];
+    final days = MonthGrid.gridDays(view.month);
+    final byDay = eventsByDay(events, days);
+    final today = MonthGrid.dateOnly(DateTime.now());
+
+    final header = MonthHeader(
+      month: view.month,
+      loading: result.isLoading,
+      onPrevious: controller.previousMonth,
+      onNext: controller.nextMonth,
+      onToday: controller.goToday,
+    );
+
+    Widget grid({double? cellHeight}) => _SwipeMonths(
+      onPrevious: controller.previousMonth,
+      onNext: controller.nextMonth,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        child: MonthGridView(
+          key: ValueKey(view.month),
+          month: view.month,
+          selected: view.selected,
+          today: today,
+          byDay: byDay,
+          onSelect: controller.select,
+          cellHeight: cellHeight,
+        ),
+      ),
+    );
+
+    final dayPanel = _DayPanel(
+      day: view.selected,
+      events: byDay[view.selected] ?? _eventsOn(events, view.selected),
+      connected: sync.anyConnected,
+      failures: failures,
+      error: result.hasError && !result.hasValue,
+      onRefresh: () => _refresh(ref, range),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -32,154 +86,210 @@ class CalendarScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
-          child: !sync.anyConnected
-              ? const _ConnectPrompt()
-              : RefreshIndicator(
-                  onRefresh: () =>
-                      ref.refresh(upcomingExternalEventsProvider.future),
-                  child: events.when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => const Center(
-                      child: Text('No se pudo leer el calendario.'),
+      body: SafeArea(
+        bottom: false,
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.pageUp):
+                controller.previousMonth,
+            const SingleActivator(LogicalKeyboardKey.pageDown):
+                controller.nextMonth,
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                controller.moveSelection(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                controller.moveSelection(1),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                controller.moveSelection(-7),
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                controller.moveSelection(7),
+            const SingleActivator(LogicalKeyboardKey.home): controller.goToday,
+          },
+          child: Focus(
+            autofocus: true,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth >= Breakpoints.expanded) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              header,
+                              const SizedBox(height: 8),
+                              Expanded(child: grid()),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        SizedBox(
+                          width: 340,
+                          child: Card(margin: EdgeInsets.zero, child: dayPanel),
+                        ),
+                      ],
                     ),
-                    data: (list) => _Agenda(events: list),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ConnectPrompt extends StatelessWidget {
-  const _ConnectPrompt();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.moduleColor(ZynkModule.calendar);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        const SizedBox(height: 24),
-        Entrance(
-          child: Center(
-            child: CircleAvatar(
-              radius: 40,
-              backgroundColor: colors.container,
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 40,
-                color: colors.onContainer,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Entrance(
-          index: 1,
-          child: Text(
-            'Todo tu tiempo en un solo lugar',
-            style: theme.textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Entrance(
-          index: 2,
-          child: Text(
-            'Conecta tus calendarios para ver tus citas junto a tus tareas, '
-            'suplementos y eventos de Zynk.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        const Entrance(index: 3, child: CalendarConnectCard()),
-      ],
-    );
-  }
-}
-
-class _Agenda extends StatelessWidget {
-  const _Agenda({required this.events});
-
-  final List<ExternalEvent> events;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    // One group per day that has events (multi-day events repeat per day).
-    final days = <DateTime, List<ExternalEvent>>{};
-    for (var i = 0; i < upcomingDays; i++) {
-      final day = today.add(Duration(days: i));
-      final list = [
-        for (final e in events)
-          if (e.occursOn(day)) e,
-      ];
-      if (list.isNotEmpty) days[day] = list;
-    }
-
-    if (days.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(24),
-        children: const [
-          SizedBox(height: 48),
-          DashboardEmpty(text: 'No hay eventos en los próximos 30 días.'),
-        ],
-      );
-    }
-
-    final theme = Theme.of(context);
-    final entries = days.entries.toList();
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        32 + MediaQuery.paddingOf(context).bottom,
-      ),
-      itemCount: entries.length,
-      itemBuilder: (context, i) {
-        final MapEntry(key: day, value: list) = entries[i];
-        final isToday = day == today;
-        return Entrance(
-          index: i,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  );
+                }
+                // Phone: compact rows so the day's list keeps enough room.
+                final cell = constraints.maxHeight < 640 ? 44.0 : 52.0;
+                return Column(
                   children: [
-                    Text(
-                      EsDate.relativeDay(day, now),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: isToday ? theme.colorScheme.primary : null,
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                      child: header,
                     ),
-                    const SizedBox(height: 4),
-                    for (final e in list) EventRow(event: e),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: grid(cellHeight: cell),
+                    ),
+                    const Divider(height: 16),
+                    Expanded(child: dayPanel),
                   ],
-                ),
-              ),
+                );
+              },
             ),
           ),
-        );
+        ),
+      ),
+    );
+  }
+
+  static List<ExternalEvent> _eventsOn(
+    List<ExternalEvent> events,
+    DateTime day,
+  ) => [
+    for (final e in events)
+      if (e.occursOn(day)) e,
+  ];
+}
+
+/// Horizontal swipe changes the month (phone and touch screens).
+class _SwipeMonths extends StatelessWidget {
+  const _SwipeMonths({
+    required this.child,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final Widget child;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v > 250) onPrevious();
+        if (v < -250) onNext();
       },
+      child: child,
+    );
+  }
+}
+
+/// The selected day's events, or how to connect a calendar.
+class _DayPanel extends StatelessWidget {
+  const _DayPanel({
+    required this.day,
+    required this.events,
+    required this.connected,
+    required this.failures,
+    required this.error,
+    required this.onRefresh,
+  });
+
+  final DateTime day;
+  final List<ExternalEvent> events;
+  final bool connected;
+  final List<String> failures;
+  final bool error;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+
+    final children = <Widget>[
+      Text(
+        EsDate.relativeDay(day, now) == 'Hoy' ||
+                EsDate.relativeDay(day, now) == 'Mañana'
+            ? '${EsDate.relativeDay(day, now)} · ${EsDate.weekdayLong(day)}'
+            : EsDate.weekdayLong(day),
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (error || failures.isNotEmpty)
+        _FailureNote(
+          text: error
+              ? 'No se pudo leer el calendario.'
+              : 'No se pudo leer: ${failures.join(', ')}.',
+          onRetry: onRefresh,
+        ),
+      if (!connected) ...[
+        const DashboardEmpty(
+          text:
+              'Conecta tus calendarios para ver tus citas junto a tus tareas, '
+              'suplementos y eventos de Zynk.',
+        ),
+        const SizedBox(height: 12),
+        const CalendarConnectCard(),
+      ] else if (events.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: DashboardEmpty(text: 'Sin eventos este día.'),
+        )
+      else
+        for (final (i, e) in events.indexed)
+          Entrance(
+            index: i,
+            child: EventRow(event: e),
+          ),
+    ];
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: children,
+      ),
+    );
+  }
+}
+
+class _FailureNote extends StatelessWidget {
+  const _FailureNote({required this.text, required this.onRetry});
+
+  final String text;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.errorContainer,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        dense: true,
+        leading: Icon(Icons.error_outline, color: scheme.onErrorContainer),
+        title: Text(text, style: TextStyle(color: scheme.onErrorContainer)),
+        trailing: TextButton(
+          onPressed: onRetry,
+          child: const Text('Reintentar'),
+        ),
+      ),
     );
   }
 }

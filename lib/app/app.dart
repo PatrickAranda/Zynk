@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/calendar/presentation/calendar_sync_controller.dart';
 import '../features/profile/presentation/google_profile_importer.dart';
 import '../features/settings/presentation/appearance_controller.dart';
 import 'router/app_router.dart';
@@ -12,6 +13,7 @@ class ZynkApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(googleProfileImporterProvider);
+    ref.watch(phoneMirrorSyncProvider);
     final look = ref.watch(appearanceProvider);
 
     return MaterialApp.router(

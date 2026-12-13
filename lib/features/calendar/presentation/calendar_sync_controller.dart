@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -165,68 +163,116 @@ final mirroredEventsProvider = StreamProvider<List<ExternalEvent>>((ref) {
   return mirror.watchOtherDevices();
 });
 
+/// Outside events in a date range, plus the sources that failed to load
+/// (shown to the user instead of a silently empty calendar).
+@immutable
+class ExternalEventsResult {
+  const ExternalEventsResult(this.events, [this.failures = const []]);
+
+  final List<ExternalEvent> events;
+
+  /// User-facing names of the calendars that could not be read.
+  final List<String> failures;
+}
+
+/// Outside events overlapping [range] (end exclusive), sorted by start.
+final externalEventsInRangeProvider = FutureProvider.autoDispose
+    .family<ExternalEventsResult, DateTimeRange>((ref, range) async {
+      final sync = ref.watch(calendarSyncProvider);
+      final repo = ref.watch(externalCalendarRepositoryProvider);
+      // Watched before any await so Realtime updates rebuild this range.
+      final mirroredFuture = sync.showsMirror
+          ? ref.watch(mirroredEventsProvider.future)
+          : null;
+      final from = range.start;
+      final to = range.end;
+
+      final events = <ExternalEvent>[];
+      final failures = <String>[];
+
+      Future<void> load(
+        String name,
+        Future<List<ExternalEvent>> Function() read,
+      ) async {
+        try {
+          events.addAll(await read());
+        } catch (e) {
+          debugPrint('$name read failed: $e');
+          failures.add(name);
+        }
+      }
+
+      if (sync.deviceEnabled) {
+        await load(
+          'calendarios del teléfono',
+          () => repo.deviceEvents(from, to),
+        );
+      }
+      if (sync.microsoftAccount != null) {
+        await load('Outlook', () => repo.microsoftEvents(from, to));
+      }
+      if (mirroredFuture != null) {
+        await load('calendarios de tu teléfono', () async {
+          final mirrored = await mirroredFuture;
+          return [
+            for (final e in mirrored)
+              if (e.end.isAfter(from) && e.start.isBefore(to)) e,
+          ];
+        });
+      }
+
+      events.sort((a, b) => a.start.compareTo(b.start));
+      return ExternalEventsResult(events, failures);
+    });
+
 /// Outside events from today through the next [upcomingDays] days, sorted.
 const upcomingDays = 30;
 
-const _phoneLabel = 'Teléfono';
+DateTimeRange upcomingRange(DateTime now) {
+  final from = DateTime(now.year, now.month, now.day);
+  return DateTimeRange(
+    start: from,
+    end: DateTime(from.year, from.month, from.day + upcomingDays),
+  );
+}
 
 final upcomingExternalEventsProvider = FutureProvider<List<ExternalEvent>>((
   ref,
 ) async {
+  final result = await ref.watch(
+    externalEventsInRangeProvider(upcomingRange(DateTime.now())).future,
+  );
+  return result.events;
+});
+
+/// How far around today the phone shares its events with other devices:
+/// enough for the month view to browse a little back and ahead.
+const mirrorDaysBack = 45;
+const mirrorDaysAhead = 120;
+
+const _phoneLabel = 'Teléfono';
+
+/// Android: keeps the account's copy of the phone calendar up to date, on
+/// start, whenever the app comes back to the foreground and on refresh.
+/// Watched at the app root so it runs whatever screen is open.
+final phoneMirrorSyncProvider = FutureProvider<void>((ref) async {
   final sync = ref.watch(calendarSyncProvider);
-  final repo = ref.watch(externalCalendarRepositoryProvider);
+  final mirror = ref.watch(calendarMirrorRepositoryProvider);
+  if (!sync.deviceEnabled || !sync.mirrorAvailable || mirror == null) return;
+
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
+
+  final repo = ref.read(externalCalendarRepositoryProvider);
   final now = DateTime.now();
-  final from = DateTime(now.year, now.month, now.day);
-  final to = from.add(const Duration(days: upcomingDays));
-
-  // Watched before any await so Realtime updates rebuild this list.
-  final mirroredFuture = sync.showsMirror
-      ? ref.watch(mirroredEventsProvider.future)
-      : null;
-  final mirror = ref.read(calendarMirrorRepositoryProvider);
-
-  final events = <ExternalEvent>[];
-
-  if (sync.deviceEnabled) {
-    // Re-read the phone (and refresh the mirror) when the app comes back.
-    final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
-    ref.onDispose(lifecycle.dispose);
-    try {
-      final device = await repo.deviceEvents(from, to);
-      events.addAll(device);
-      if (sync.mirrorAvailable && mirror != null) {
-        unawaited(
-          mirror
-              .upload(device, deviceLabel: _phoneLabel)
-              .catchError(
-                (Object e) => debugPrint('Calendar mirror upload failed: $e'),
-              ),
-        );
-      }
-    } catch (e) {
-      debugPrint('Phone calendar read failed: $e');
-    }
+  final today = DateTime(now.year, now.month, now.day);
+  try {
+    final events = await repo.deviceEvents(
+      DateTime(today.year, today.month, today.day - mirrorDaysBack),
+      DateTime(today.year, today.month, today.day + mirrorDaysAhead),
+    );
+    await mirror.upload(events, deviceLabel: _phoneLabel);
+  } catch (e) {
+    debugPrint('Calendar mirror upload failed: $e');
   }
-
-  if (sync.microsoftAccount != null) {
-    try {
-      events.addAll(await repo.microsoftEvents(from, to));
-    } catch (e) {
-      debugPrint('Outlook calendar read failed: $e');
-    }
-  }
-
-  if (mirroredFuture != null) {
-    try {
-      final mirrored = await mirroredFuture;
-      events.addAll(
-        mirrored.where((e) => e.end.isAfter(from) && e.start.isBefore(to)),
-      );
-    } catch (e) {
-      debugPrint('Mirrored calendar read failed: $e');
-    }
-  }
-
-  events.sort((a, b) => a.start.compareTo(b.start));
-  return events;
 });
