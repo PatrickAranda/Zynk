@@ -92,6 +92,11 @@ abstract class SyncedCollection<T extends SyncRecord>
   bool _flushing = false;
   SyncProblem? _warned;
 
+  /// Columns this app writes that the database doesn't have yet (a
+  /// migration not applied). They are left out of pushes so everything else
+  /// keeps syncing; checked again on every app start.
+  final Set<String> _missingColumns = {};
+
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
   String get _cacheKey => 'sync.v1.$table.$_owner';
   String get _pendingKey => 'sync.v1.$table.$_owner.pending';
@@ -325,9 +330,7 @@ abstract class SyncedCollection<T extends SyncRecord>
         for (final e in pending.entries)
           if (e.value == PendingOp.delete) e.key,
       ];
-      if (upserts.isNotEmpty) {
-        await client.from(table).upsert(upserts, onConflict: conflictTarget);
-      }
+      if (upserts.isNotEmpty) await _upsert(client, upserts);
       if (deletes.isNotEmpty) {
         await client.from(table).delete().inFilter('id', deletes);
       }
@@ -345,6 +348,10 @@ abstract class SyncedCollection<T extends SyncRecord>
       if (_warned != null && now.isEmpty) {
         ref.toast.success('${syncTableLabel(table)}: sincronizado');
       }
+      if (_missingColumns.isNotEmpty) {
+        _reportMissingColumns(now.length);
+        return;
+      }
       _warned = null;
       _report(
         (s) => s.copyWith(
@@ -358,6 +365,52 @@ abstract class SyncedCollection<T extends SyncRecord>
       if (ref.mounted) _onPushFailed(e);
     } finally {
       _flushing = false;
+    }
+  }
+
+  /// Upserts [rows], dropping columns the database reports as unknown.
+  Future<void> _upsert(
+    SupabaseClient client,
+    List<Map<String, Object?>> rows,
+  ) async {
+    for (var attempt = 0; ; attempt++) {
+      final payload = [
+        for (final r in rows)
+          {
+            for (final e in r.entries)
+              if (!_missingColumns.contains(e.key)) e.key: e.value,
+          },
+      ];
+      try {
+        await client.from(table).upsert(payload, onConflict: conflictTarget);
+        return;
+      } on PostgrestException catch (e) {
+        final column = missingColumnOf(e);
+        if (column == null || attempt >= 8 || column == 'id') rethrow;
+        debugPrint('$table has no "$column" column yet; syncing without it');
+        _missingColumns.add(column);
+      }
+    }
+  }
+
+  void _reportMissingColumns(int pending) {
+    final columns = _missingColumns.join(', ');
+    _report(
+      (s) => s.copyWith(
+        pending: pending,
+        problem: SyncProblem.schema,
+        detail:
+            'Supabase no tiene la columna $columns: se sincroniza lo demás. '
+            'Aplica la última migración.',
+        lastSyncedAt: DateTime.now(),
+      ),
+    );
+    if (_warned != SyncProblem.schema) {
+      _warned = SyncProblem.schema;
+      ref.toast.warning(
+        '${syncTableLabel(table)}: falta aplicar la última migración de '
+        'Supabase ($columns). Lo demás sí se sincroniza.',
+      );
     }
   }
 

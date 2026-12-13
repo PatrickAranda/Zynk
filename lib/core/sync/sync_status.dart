@@ -100,6 +100,15 @@ SyncProblem classifySyncError(Object error) {
   return SyncProblem.rejected;
 }
 
+/// The column named in a "column not found" error, if that's the error.
+String? missingColumnOf(PostgrestException e) {
+  if (e.code != 'PGRST204' && e.code != '42703') return null;
+  return RegExp(r"'([a-z0-9_]+)' column").firstMatch(e.message)?.group(1) ??
+      RegExp(r'column "?([a-z0-9_]+)"? (of relation|does not exist)')
+          .firstMatch(e.message)
+          ?.group(1);
+}
+
 /// Short technical description of a Supabase error.
 String describeSyncError(Object error) => error is PostgrestException
     ? '${error.code ?? 'error'}: ${error.message}'

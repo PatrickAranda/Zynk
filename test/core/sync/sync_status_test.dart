@@ -31,6 +31,35 @@ void main() {
     );
   });
 
+  test('a missing column is recognised so sync can go on without it', () {
+    expect(
+      missingColumnOf(
+        const PostgrestException(
+          message:
+              "Could not find the 'alarm' column of 'tasks' in the "
+              'schema cache',
+          code: 'PGRST204',
+        ),
+      ),
+      'alarm',
+    );
+    expect(
+      missingColumnOf(
+        const PostgrestException(
+          message: 'column "alarm" of relation "tasks" does not exist',
+          code: '42703',
+        ),
+      ),
+      'alarm',
+    );
+    expect(
+      missingColumnOf(
+        const PostgrestException(message: 'denied', code: '42501'),
+      ),
+      isNull,
+    );
+  });
+
   test('sound settings survive a round trip and pick their own channel', () {
     const s = ReminderSoundSettings(
       androidSound: AndroidReminderSound.pop,
