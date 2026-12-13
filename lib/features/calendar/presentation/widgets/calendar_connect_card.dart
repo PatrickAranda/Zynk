@@ -57,7 +57,6 @@ class CalendarConnectCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(calendarSyncProvider);
     final controller = ref.read(calendarSyncProvider.notifier);
-    final theme = Theme.of(context);
 
     return Card(
       child: Column(
@@ -66,30 +65,31 @@ class CalendarConnectCard extends ConsumerWidget {
             SwitchListTile(
               secondary: const Icon(Icons.phone_android),
               title: const Text('Calendarios del teléfono'),
-              subtitle: const Text(
-                'Muestra en Zynk los eventos de Google Calendar, Outlook y '
-                'otras cuentas de este teléfono.',
+              subtitle: Text(
+                sync.mirrorAvailable
+                    ? 'Muestra en Zynk los eventos de Google Calendar, Outlook '
+                          'y otras cuentas de este teléfono, también en tus '
+                          'otros dispositivos (Windows).'
+                    : 'Muestra en Zynk los eventos de Google Calendar, Outlook '
+                          'y otras cuentas de este teléfono.',
               ),
               value: sync.deviceEnabled,
               onChanged: sync.busy
                   ? null
                   : (v) => _toggleDevice(context, ref, v),
             ),
-          if (sync.microsoftSupported)
+          if (!sync.deviceSupported) const _PhoneMirrorTile(),
+          if (sync.microsoftSupported && sync.microsoftConfigured)
             ListTile(
               leading: const Icon(Icons.desktop_windows_outlined),
               title: const Text('Outlook / Calendario de Windows'),
               subtitle: Text(
-                !sync.microsoftConfigured
-                    ? 'Falta MS_CLIENT_ID en config/dev.json.'
-                    : sync.microsoftAccount != null
+                sync.microsoftAccount != null
                     ? 'Conectado como ${sync.microsoftAccount}'
                     : 'Inicia sesión con tu cuenta Microsoft para ver tus '
                           'eventos aquí.',
               ),
-              trailing: !sync.microsoftConfigured
-                  ? null
-                  : sync.busy
+              trailing: sync.busy
                   ? const SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
@@ -104,17 +104,54 @@ class CalendarConnectCard extends ConsumerWidget {
                       child: const Text('Desconectar'),
                     ),
             ),
-          if (!sync.deviceSupported && !sync.microsoftSupported)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'Los calendarios externos están disponibles en Android y '
-                'Windows.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
         ],
       ),
+    );
+  }
+}
+
+/// On devices without their own calendar access (Windows): the phone's
+/// events, synced through the account by Zynk for Android.
+class _PhoneMirrorTile extends ConsumerWidget {
+  const _PhoneMirrorTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final available = ref.watch(
+      calendarSyncProvider.select((s) => s.mirrorAvailable),
+    );
+    final mirrored = ref.watch(mirroredEventsProvider);
+    final count = mirrored.value?.length ?? 0;
+
+    final String subtitle;
+    if (!available) {
+      subtitle =
+          'Inicia sesión para ver aquí los calendarios de tu teléfono '
+          'Android.';
+    } else if (mirrored.isLoading && !mirrored.hasValue) {
+      subtitle = 'Buscando eventos de tu teléfono…';
+    } else if (mirrored.hasError && !mirrored.hasValue) {
+      subtitle = 'No se pudieron cargar. Revisa tu conexión.';
+    } else if (count == 0) {
+      subtitle =
+          'En Zynk para Android, activa "Calendarios del teléfono" en '
+          'Ajustes y sus eventos aparecerán aquí.';
+    } else {
+      subtitle =
+          '$count ${count == 1 ? 'evento sincronizado' : 'eventos sincronizados'} '
+          'desde tu teléfono. Se actualiza solo.';
+    }
+
+    return ListTile(
+      leading: const Icon(Icons.phone_android),
+      title: const Text('Calendarios de tu teléfono'),
+      subtitle: Text(subtitle),
+      trailing: available && count > 0
+          ? Icon(
+              Icons.check_circle,
+              color: Theme.of(context).colorScheme.primary,
+            )
+          : null,
     );
   }
 }

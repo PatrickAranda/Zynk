@@ -1,5 +1,11 @@
 # Conectar Outlook / Calendario de Windows (Microsoft Graph)
 
+> **Opcional.** Si inicias sesión en Zynk para Android y activas
+> *Calendarios del teléfono*, esos eventos ya aparecen en Windows a través de
+> tu cuenta, sin registrar nada en Microsoft. Esta guía solo hace falta si
+> quieres que Windows lea Outlook directamente. Mientras `MS_CLIENT_ID` no
+> esté en `config/dev.json`, la opción de Outlook no se muestra.
+
 En Windows, Zynk lee tu calendario de Outlook (el mismo que muestra la app
 Calendario de Windows) directamente desde Microsoft, sin exportar archivos.
 Usa OAuth con PKCE como *cliente público*: **no hay secreto**, solo un
