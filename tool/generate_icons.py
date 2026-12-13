@@ -79,3 +79,29 @@ big.save(os.path.join(ROOT, 'windows/runner/resources/app_icon.ico'),
 os.makedirs(os.path.join(ROOT, 'assets/branding'), exist_ok=True)
 full_icon(1024).save(os.path.join(ROOT, 'assets/branding/zynk_icon_1024.png'))
 print('done')
+
+
+def notification_icon(size):
+    # Status-bar icon: white glyph on transparent (Android tints it).
+    S = 960
+    out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    draw_z(ImageDraw.Draw(out), S, (-S * 0.12, -S * 0.12, S * 1.24))
+    return out.resize((size, size), Image.LANCZOS)
+
+def splash_icon(size):
+    # Android 12+ splash icon: the full rounded icon centred inside the
+    # 2/3 circle mask safe zone.
+    S = 1152
+    out = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    inner = full_icon(int(S * 0.5))
+    off = (S - inner.width) // 2
+    out.paste(inner, (off, off), inner)
+    return out.resize((size, size), Image.LANCZOS)
+
+for folder, px in {'mdpi': 24, 'hdpi': 36, 'xhdpi': 48, 'xxhdpi': 72, 'xxxhdpi': 96}.items():
+    d = os.path.join(res, f'drawable-{folder}')
+    os.makedirs(d, exist_ok=True)
+    notification_icon(px).save(os.path.join(d, 'ic_stat_zynk.png'))
+    # Pre-12 splash logo (centred bitmap) and 12+ splash icon (288dp canvas).
+    full_icon(int(px * 4)).save(os.path.join(d, 'splash_logo.png'))
+    splash_icon(int(px * 12)).save(os.path.join(d, 'splash_icon.png'))
