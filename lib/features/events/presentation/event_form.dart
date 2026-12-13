@@ -11,6 +11,7 @@ import '../../../core/widgets/toast.dart';
 import '../../profile/domain/user_profile.dart';
 import '../data/events_controller.dart';
 import '../domain/planned_event.dart';
+import '../../../core/reminders/alarm_switch.dart';
 
 Future<void> showEventForm(
   BuildContext context, {
@@ -57,6 +58,7 @@ class _EventFormState extends ConsumerState<EventForm> {
   };
   late List<ChecklistItem> _checklist = [...?_original?.checklist];
   late bool _countdown = _original?.countdown ?? false;
+  late bool _alarm = _original?.alarm ?? false;
   late ItemLook _look = _original?.look ?? const ItemLook();
 
   static TimeOfDay _defaultStart() {
@@ -108,6 +110,7 @@ class _EventFormState extends ConsumerState<EventForm> {
       reminders: _reminders.toList()..sort(),
       checklist: _checklist,
       countdown: _countdown,
+      alarm: _alarm,
       look: _look,
     );
     await ref.read(eventsProvider.notifier).put(event);
@@ -231,6 +234,11 @@ class _EventFormState extends ConsumerState<EventForm> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        AlarmSwitch(
+          value: _alarm,
+          enabled: _reminders.isNotEmpty,
+          onChanged: (v) => setState(() => _alarm = v),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.hourglass_bottom),

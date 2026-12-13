@@ -11,6 +11,7 @@ import '../../../core/widgets/toast.dart';
 import '../../profile/presentation/widgets/form_controls.dart';
 import '../data/tasks_controller.dart';
 import '../domain/task.dart';
+import '../../../core/reminders/alarm_switch.dart';
 
 /// Opens the add/edit task form.
 Future<void> showTaskForm(
@@ -55,6 +56,7 @@ class _TaskFormState extends ConsumerState<TaskForm> {
       _original?.recurrence?.weekdays ?? [DateTime.now().weekday];
   late List<Subtask> _subtasks = [...?_original?.subtasks];
   late bool _remind = _original?.remind ?? true;
+  late bool _alarm = _original?.alarm ?? false;
   late ItemLook _look = _original?.look ?? const ItemLook();
 
   @override
@@ -110,6 +112,7 @@ class _TaskFormState extends ConsumerState<TaskForm> {
       subtasks: _subtasks,
       completedAt: _original?.completedAt,
       remind: _remind,
+      alarm: _alarm,
       look: _look,
     );
     await ref.read(tasksProvider.notifier).put(task);
@@ -314,6 +317,11 @@ class _TaskFormState extends ConsumerState<TaskForm> {
           ),
           value: _remind,
           onChanged: (v) => setState(() => _remind = v),
+        ),
+        AlarmSwitch(
+          value: _alarm,
+          enabled: _remind,
+          onChanged: (v) => setState(() => _alarm = v),
         ),
       ],
     );

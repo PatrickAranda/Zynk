@@ -6,20 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/local_store.dart';
 
-/// How a reminder gets the user's attention.
-enum ReminderStyle {
-  /// A normal notification with sound.
-  notification('Notificación', 'Suena una vez y queda en la barra'),
-
-  /// Rings like an alarm until it is answered (sounds in silent mode too).
-  alarm('Alarma', 'Suena en bucle y se muestra en pantalla completa');
-
-  const ReminderStyle(this.label, this.description);
-
-  final String label;
-  final String description;
-}
-
 /// Zynk's own sounds (Android `res/raw`), or the phone's default.
 enum AndroidReminderSound {
   chime('zynk_chime', 'Campana Zynk'),
@@ -65,59 +51,72 @@ enum WindowsReminderSound {
   );
 }
 
-/// Per-device notification look and sound. Stored in shared preferences so
-/// the background isolate (snooze from a closed app) reads the same values.
+/// Per-device notification look and sounds. Each task, event or
+/// supplement decides whether it rings as an alarm; these settings pick the
+/// sound for each case. Stored in shared preferences so the background
+/// isolate (snooze from a closed app) reads the same values.
 @immutable
 class ReminderSoundSettings {
   const ReminderSoundSettings({
-    this.style = ReminderStyle.notification,
     this.androidSound = AndroidReminderSound.chime,
+    this.androidAlarmSound = AndroidReminderSound.alarm,
     this.windowsSound = WindowsReminderSound.reminder,
+    this.windowsAlarmSound = WindowsReminderSound.alarm1,
     this.accent = 0xFF4F5BD5,
   });
 
-  final ReminderStyle style;
   final AndroidReminderSound androidSound;
+  final AndroidReminderSound androidAlarmSound;
   final WindowsReminderSound windowsSound;
+  final WindowsReminderSound windowsAlarmSound;
 
   /// ARGB colour of the notification (follows the app palette).
   final int accent;
 
-  bool get isAlarm => style == ReminderStyle.alarm;
+  AndroidReminderSound androidSoundFor({required bool alarm}) =>
+      alarm ? androidAlarmSound : androidSound;
 
-  /// Android channel for reminders with these settings. Channel sounds can't
-  /// change once created, so each combination gets its own channel.
-  String get androidChannelId => 'rem_${style.name}_${androidSound.name}';
+  /// Android channel for reminders. Channel sounds can't change once
+  /// created, so each sound gets its own channel.
+  String androidChannelId({required bool alarm}) =>
+      'rem_${alarm ? 'alarm' : 'notification'}_${androidSoundFor(alarm: alarm).name}';
 
-  String get androidChannelName =>
-      '${isAlarm ? 'Alarmas' : 'Recordatorios'} · ${androidSound.label}';
+  String androidChannelName({required bool alarm}) =>
+      '${alarm ? 'Alarmas' : 'Recordatorios'} · '
+      '${androidSoundFor(alarm: alarm).label}';
 
   ReminderSoundSettings copyWith({
-    ReminderStyle? style,
     AndroidReminderSound? androidSound,
+    AndroidReminderSound? androidAlarmSound,
     WindowsReminderSound? windowsSound,
+    WindowsReminderSound? windowsAlarmSound,
     int? accent,
   }) => ReminderSoundSettings(
-    style: style ?? this.style,
     androidSound: androidSound ?? this.androidSound,
+    androidAlarmSound: androidAlarmSound ?? this.androidAlarmSound,
     windowsSound: windowsSound ?? this.windowsSound,
+    windowsAlarmSound: windowsAlarmSound ?? this.windowsAlarmSound,
     accent: accent ?? this.accent,
   );
 
   Map<String, Object?> toJson() => {
-    'style': style.name,
     'android_sound': androidSound.name,
+    'android_alarm_sound': androidAlarmSound.name,
     'windows_sound': windowsSound.name,
+    'windows_alarm_sound': windowsAlarmSound.name,
     'accent': accent,
   };
 
   factory ReminderSoundSettings.fromJson(Map<String, Object?> json) =>
       ReminderSoundSettings(
-        style: json['style'] == 'alarm'
-            ? ReminderStyle.alarm
-            : ReminderStyle.notification,
         androidSound: AndroidReminderSound.byName(json['android_sound']),
+        androidAlarmSound: AndroidReminderSound.byName(
+          json['android_alarm_sound'] ?? AndroidReminderSound.alarm.name,
+        ),
         windowsSound: WindowsReminderSound.byName(json['windows_sound']),
+        windowsAlarmSound: WindowsReminderSound.byName(
+          json['windows_alarm_sound'] ?? WindowsReminderSound.alarm1.name,
+        ),
         accent: (json['accent'] as num?)?.toInt() ?? 0xFF4F5BD5,
       );
 

@@ -33,20 +33,22 @@ void main() {
 
   test('sound settings survive a round trip and pick their own channel', () {
     const s = ReminderSoundSettings(
-      style: ReminderStyle.alarm,
       androidSound: AndroidReminderSound.pop,
-      windowsSound: WindowsReminderSound.alarm2,
+      androidAlarmSound: AndroidReminderSound.chime,
+      windowsSound: WindowsReminderSound.mail,
+      windowsAlarmSound: WindowsReminderSound.alarm2,
       accent: 0xFF0E9F6E,
     );
     final back = ReminderSoundSettings.fromJson(s.toJson());
-    expect(back.style, ReminderStyle.alarm);
     expect(back.androidSound, AndroidReminderSound.pop);
-    expect(back.windowsSound, WindowsReminderSound.alarm2);
+    expect(back.androidAlarmSound, AndroidReminderSound.chime);
+    expect(back.windowsSound, WindowsReminderSound.mail);
+    expect(back.windowsAlarmSound, WindowsReminderSound.alarm2);
     expect(back.accent, 0xFF0E9F6E);
-    expect(back.androidChannelId, 'rem_alarm_pop');
-    expect(
-      const ReminderSoundSettings().androidChannelId,
-      'rem_notification_chime',
-    );
+    expect(back.androidChannelId(alarm: false), 'rem_notification_pop');
+    expect(back.androidChannelId(alarm: true), 'rem_alarm_chime');
+    // Settings saved before alarm sounds existed keep sensible defaults.
+    final legacy = ReminderSoundSettings.fromJson({'android_sound': 'chime'});
+    expect(legacy.androidAlarmSound, AndroidReminderSound.alarm);
   });
 }

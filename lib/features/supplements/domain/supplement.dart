@@ -123,6 +123,7 @@ class Supplement implements SyncRecord {
     this.notes,
     this.look = const ItemLook(),
     this.archived = false,
+    this.alarm = false,
   });
 
   @override
@@ -144,6 +145,9 @@ class Supplement implements SyncRecord {
   final String? notes;
   final ItemLook look;
   final bool archived;
+
+  /// Ring like an alarm instead of a plain notification.
+  final bool alarm;
 
   String get doseLabel {
     final a = amount;
@@ -202,6 +206,7 @@ class Supplement implements SyncRecord {
     String? notes,
     ItemLook? look,
     bool? archived,
+    bool? alarm,
   }) => Supplement(
     id: id,
     name: name ?? this.name,
@@ -217,6 +222,7 @@ class Supplement implements SyncRecord {
     notes: notes ?? this.notes,
     look: look ?? this.look,
     archived: archived ?? this.archived,
+    alarm: alarm ?? this.alarm,
   );
 
   @override
@@ -235,6 +241,7 @@ class Supplement implements SyncRecord {
     'stock_remaining': stock,
     'notes': notes,
     'archived': archived,
+    'alarm': alarm,
     ...look.toRow(),
   };
 
@@ -263,6 +270,7 @@ class Supplement implements SyncRecord {
       notes: row['notes'] as String?,
       look: ItemLook.fromRow(row),
       archived: row['archived'] == true,
+      alarm: row['alarm'] == true,
     );
   }
 }

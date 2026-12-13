@@ -96,6 +96,7 @@ class Task implements SyncRecord {
     this.subtasks = const [],
     this.completedAt,
     this.remind = true,
+    this.alarm = false,
     this.look = const ItemLook(),
   });
 
@@ -117,6 +118,9 @@ class Task implements SyncRecord {
   /// For recurring tasks, the last time it was done (counts for that day).
   final DateTime? completedAt;
   final bool remind;
+
+  /// Ring like an alarm instead of a plain notification.
+  final bool alarm;
   final ItemLook look;
 
   bool get isRecurring => recurrence != null;
@@ -176,6 +180,7 @@ class Task implements SyncRecord {
     bool clearDue = false,
     bool clearRecurrence = false,
     bool? remind,
+    bool? alarm,
     ItemLook? look,
   }) => Task(
     id: id,
@@ -189,6 +194,7 @@ class Task implements SyncRecord {
     subtasks: subtasks ?? this.subtasks,
     completedAt: clearCompleted ? null : completedAt ?? this.completedAt,
     remind: remind ?? this.remind,
+    alarm: alarm ?? this.alarm,
     look: look ?? this.look,
   );
 
@@ -213,6 +219,7 @@ class Task implements SyncRecord {
       'subtasks': [for (final s in subtasks) s.toJson()],
       'completed_at': completedAt?.toUtc().toIso8601String(),
       'remind': remind,
+      'alarm': alarm,
       ...look.toRow(),
     };
   }
@@ -236,6 +243,7 @@ class Task implements SyncRecord {
       ],
       completedAt: readInstant(row['completed_at']),
       remind: row['remind'] != false,
+      alarm: row['alarm'] == true,
       look: ItemLook.fromRow(row),
     );
   }

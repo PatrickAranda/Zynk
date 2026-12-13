@@ -74,6 +74,8 @@ class PendingNotificationAction {
 const _queueKey = 'notifications.actions.v1';
 const _tzKey = 'notifications.timezone';
 const _scheduledKey = 'notifications.scheduled.v1';
+const _upcomingKey = 'notifications.upcoming.v1';
+const _lastErrorKey = 'notifications.last_error.v1';
 const _snoozeMinutes = 10;
 
 /// Monochrome status-bar icon (res/drawable-*/ic_stat_zynk.png).
@@ -81,6 +83,44 @@ const _statusIcon = 'ic_stat_zynk';
 
 /// Android `FLAG_INSISTENT`: repeat the sound until the user reacts.
 const _flagInsistent = 4;
+
+/// One upcoming reminder as shown in Settings.
+@immutable
+class ScheduledPreview {
+  const ScheduledPreview({
+    required this.title,
+    required this.at,
+    required this.alarm,
+  });
+
+  final String title;
+  final DateTime at;
+  final bool alarm;
+}
+
+/// State of the reminders scheduled on this device.
+@immutable
+class ReminderDiagnostics {
+  const ReminderDiagnostics({
+    required this.ready,
+    required this.scheduledCount,
+    required this.systemCount,
+    required this.upcoming,
+    required this.lastError,
+    required this.exactAlarms,
+  });
+
+  final bool ready;
+
+  /// Reminders Zynk handed to the system in the last round.
+  final int scheduledCount;
+
+  /// Reminders the system reports as pending, when it can tell.
+  final int? systemCount;
+  final List<ScheduledPreview> upcoming;
+  final String? lastError;
+  final bool exactAlarms;
+}
 
 /// Fixed id of the persistent "today" checklist (Android).
 const checklistNotificationId = 1;
@@ -165,7 +205,7 @@ class NotificationService {
       tz.setLocalLocation(tz.UTC);
     }
 
-    await _plugin.initialize(
+    final ok = await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings(_statusIcon),
         windows: WindowsInitializationSettings(
@@ -177,6 +217,12 @@ class NotificationService {
       onDidReceiveNotificationResponse: onResponse,
       onDidReceiveBackgroundNotificationResponse: onNotificationBackground,
     );
+    if (ok == false) {
+      await _prefs.setString(
+        _lastErrorKey,
+        'El sistema no aceptó registrar las notificaciones de Zynk.',
+      );
+    }
     _ready = true;
     if (!_readyCompleter.isCompleted) _readyCompleter.complete();
   }
@@ -203,7 +249,7 @@ class NotificationService {
     if (allowed && await android.canScheduleExactNotifications() != true) {
       await android.requestExactAlarmsPermission();
     }
-    if (allowed && _sound.isAlarm) {
+    if (allowed) {
       // Android 14+: alarms over the lock screen need this one too.
       await android.requestFullScreenIntentPermission();
     }
@@ -234,6 +280,8 @@ class NotificationService {
     }
     final mode = await _scheduleMode();
     final scheduled = <String>[];
+    final upcoming = <Map<String, Object?>>[];
+    String? lastError;
     for (final r in reminders) {
       final when = tz.TZDateTime.from(r.at, tz.local);
       if (!when.isAfter(tz.TZDateTime.now(tz.local))) continue;
@@ -255,15 +303,74 @@ class NotificationService {
           payload: _payload(r),
         );
         scheduled.add('${r.id}');
+        if (upcoming.length < 8) {
+          upcoming.add({
+            'title': r.title,
+            'at': r.at.toUtc().toIso8601String(),
+            'alarm': r.alarm,
+          });
+        }
       } catch (e) {
         debugPrint('Could not schedule ${r.title}: $e');
+        lastError = '$e';
       }
     }
     await _prefs.setStringList(_scheduledKey, scheduled);
+    await _prefs.setString(_upcomingKey, jsonEncode(upcoming));
+    if (lastError != null) {
+      await _prefs.setString(_lastErrorKey, lastError);
+    } else {
+      await _prefs.remove(_lastErrorKey);
+    }
   }
 
-  String _payload(PlannedReminder r) =>
-      jsonEncode({...r.payload, 'title': r.title, 'body': r.body});
+  /// What this device has scheduled, for Settings: how many reminders, the
+  /// next ones and the last error, so a silent failure can be spotted.
+  Future<ReminderDiagnostics> diagnostics() async {
+    await _prefs.reload();
+    final raw = _prefs.getString(_upcomingKey);
+    final upcoming = <ScheduledPreview>[];
+    if (raw != null) {
+      try {
+        for (final e in jsonDecode(raw) as List) {
+          final at = DateTime.tryParse('${e['at']}')?.toLocal();
+          if (at == null || at.isBefore(DateTime.now())) continue;
+          upcoming.add(
+            ScheduledPreview(
+              title: '${e['title']}',
+              at: at,
+              alarm: e['alarm'] == true,
+            ),
+          );
+        }
+      } on Object {
+        // Ignore an unreadable preview.
+      }
+    }
+    int? systemCount;
+    if (_ready) {
+      try {
+        systemCount = (await _plugin.pendingNotificationRequests()).length;
+      } catch (_) {
+        systemCount = null;
+      }
+    }
+    return ReminderDiagnostics(
+      ready: _ready,
+      scheduledCount: (_prefs.getStringList(_scheduledKey) ?? const []).length,
+      systemCount: systemCount,
+      upcoming: upcoming,
+      lastError: _prefs.getString(_lastErrorKey),
+      exactAlarms: await canUseExactAlarms(),
+    );
+  }
+
+  String _payload(PlannedReminder r) => jsonEncode({
+    ...r.payload,
+    'title': r.title,
+    'body': r.body,
+    if (r.alarm) 'alarm': '1',
+  });
 
   ReminderSoundSettings get _sound => ReminderSoundSettings.read(_prefs);
 
@@ -271,6 +378,8 @@ class NotificationService {
     final payload = _payload(r);
     final sound = _sound;
     final accent = Color(sound.accent);
+    final alarm = r.alarm && r.kind != ReminderKind.summary;
+    final androidSound = sound.androidSoundFor(alarm: alarm);
     final android = switch (r.kind) {
       ReminderKind.summary => AndroidNotificationDetails(
         'daily_summary_v2',
@@ -288,30 +397,28 @@ class NotificationService {
         ),
       ),
       _ => AndroidNotificationDetails(
-        sound.androidChannelId,
-        sound.androidChannelName,
-        channelDescription: sound.isAlarm
+        sound.androidChannelId(alarm: alarm),
+        sound.androidChannelName(alarm: alarm),
+        channelDescription: alarm
             ? 'Tareas, eventos, suplementos y rutina, sonando como alarma'
             : 'Tareas, eventos, suplementos y rutina',
-        importance: sound.isAlarm ? Importance.max : Importance.high,
-        priority: sound.isAlarm ? Priority.max : Priority.high,
+        importance: alarm ? Importance.max : Importance.high,
+        priority: alarm ? Priority.max : Priority.high,
         icon: _statusIcon,
         color: accent,
         playSound: true,
-        sound: sound.androidSound.resource.isEmpty
+        sound: androidSound.resource.isEmpty
             ? null
-            : RawResourceAndroidNotificationSound(sound.androidSound.resource),
+            : RawResourceAndroidNotificationSound(androidSound.resource),
         enableVibration: true,
-        audioAttributesUsage: sound.isAlarm
+        audioAttributesUsage: alarm
             ? AudioAttributesUsage.alarm
             : AudioAttributesUsage.notification,
-        category: sound.isAlarm
+        category: alarm
             ? AndroidNotificationCategory.alarm
             : AndroidNotificationCategory.reminder,
-        fullScreenIntent: sound.isAlarm,
-        additionalFlags: sound.isAlarm
-            ? Int32List.fromList([_flagInsistent])
-            : null,
+        fullScreenIntent: alarm,
+        additionalFlags: alarm ? Int32List.fromList([_flagInsistent]) : null,
         actions: [
           if (r.canComplete)
             const AndroidNotificationAction(
@@ -329,15 +436,17 @@ class NotificationService {
       ),
     };
     final hasActions = r.canComplete || r.canSnooze;
-    final alarmOnWindows =
-        sound.isAlarm && hasActions && r.kind != ReminderKind.summary;
+    final alarmOnWindows = alarm && hasActions;
     final windows = WindowsNotificationDetails(
       // Alarm notifications stay on screen and loop their sound until a
       // button is pressed (Windows needs at least one button for that).
       scenario: alarmOnWindows ? WindowsNotificationScenario.alarm : null,
       audio: WindowsNotificationAudio.preset(
-        sound: _windowsSound(sound, alarm: alarmOnWindows),
-        shouldLoop: alarmOnWindows && sound.windowsSound.loops,
+        sound: _windowsSound(
+          alarm ? sound.windowsAlarmSound : sound.windowsSound,
+          alarm: alarmOnWindows,
+        ),
+        shouldLoop: alarmOnWindows,
       ),
       actions: [
         if (r.canComplete)
@@ -356,15 +465,13 @@ class NotificationService {
   }
 
   static WindowsNotificationSound _windowsSound(
-    ReminderSoundSettings s, {
+    WindowsReminderSound s, {
     required bool alarm,
   }) {
     // A looping sound outside an alarm plays only its first second; use the
     // reminder chime instead.
-    if (s.windowsSound.loops && !alarm) {
-      return WindowsNotificationSound.reminder;
-    }
-    return switch (s.windowsSound) {
+    if (s.loops && !alarm) return WindowsNotificationSound.reminder;
+    return switch (s) {
       WindowsReminderSound.reminder => WindowsNotificationSound.reminder,
       WindowsReminderSound.defaultSound =>
         WindowsNotificationSound.defaultSound,
@@ -389,14 +496,17 @@ class NotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     if (android == null) return;
-    final keep = _sound.androidChannelId;
+    final keep = {
+      _sound.androidChannelId(alarm: false),
+      _sound.androidChannelId(alarm: true),
+    };
     final channels = await android.getNotificationChannels() ?? const [];
     for (final c in channels) {
       final ours =
           c.id.startsWith('rem_') ||
           c.id == 'reminders' ||
           c.id == 'daily_summary';
-      if (ours && c.id != keep) {
+      if (ours && !keep.contains(c.id)) {
         await android.deleteNotificationChannel(channelId: c.id);
       }
     }
@@ -418,8 +528,10 @@ class NotificationService {
       body: data['body'] ?? '',
       payload: {
         for (final e in data.entries)
-          if (e.key != 'title' && e.key != 'body') e.key: e.value,
+          if (e.key != 'title' && e.key != 'body' && e.key != 'alarm')
+            e.key: e.value,
       },
+      alarm: data['alarm'] == '1',
     );
     await _plugin.zonedSchedule(
       id: reminder.id,
@@ -476,18 +588,22 @@ class NotificationService {
 
   /// Shows a test reminder, now or after [delay] (scheduled with the
   /// system like a real one, so it also fires with the app closed).
-  Future<void> showTest({Duration delay = Duration.zero}) async {
+  Future<void> showTest({
+    Duration delay = Duration.zero,
+    bool alarm = false,
+  }) async {
     if (!_ready) return;
     final r = PlannedReminder(
       id: delay == Duration.zero ? 2 : 3,
       kind: ReminderKind.event,
       at: DateTime.now().add(delay),
-      title: 'Zynk: recordatorio de prueba',
+      title: alarm ? 'Zynk: alarma de prueba' : 'Zynk: recordatorio de prueba',
       body: delay == Duration.zero
           ? 'Así te avisaremos de tus tareas, eventos y suplementos.'
           : 'Programado hace ${delay.inMinutes} min: los avisos funcionan '
                 'aunque Zynk esté cerrado.',
       payload: {'t': 'test'},
+      alarm: alarm,
     );
     if (delay == Duration.zero) {
       await _plugin.show(

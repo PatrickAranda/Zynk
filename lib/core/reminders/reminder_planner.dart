@@ -32,6 +32,7 @@ class PlannedReminder {
     required this.body,
     this.payload = const {},
     this.lines = const [],
+    this.alarm = false,
   });
 
   final int id;
@@ -45,6 +46,9 @@ class PlannedReminder {
 
   /// Checklist lines (daily summary).
   final List<String> lines;
+
+  /// Rings like an alarm (the item asked for it) instead of notifying.
+  final bool alarm;
 
   /// Shows "Hecho".
   bool get canComplete =>
@@ -131,6 +135,7 @@ List<PlannedReminder> planReminders({
               ? 'Tarea para las ${EsDate.clock(when)}'
               : 'Tarea para hoy${t.priority.index >= TaskPriority.high.index ? ' · prioridad ${t.priority.label.toLowerCase()}' : ''}',
           payload: payload,
+          alarm: t.alarm,
         ),
       );
       if (firm) {
@@ -175,6 +180,7 @@ List<PlannedReminder> planReminders({
             'id': e.id,
             'at': when.toUtc().toIso8601String(),
           },
+          alarm: e.alarm,
         ),
       );
     }
@@ -206,6 +212,7 @@ List<PlannedReminder> planReminders({
               if (s.lowStock) 'quedan pocas dosis',
             ].join(' · '),
             payload: payload,
+            alarm: s.alarm,
           ),
         );
         if (firm || s.kind == SupplementKind.medication && !gentle) {
@@ -262,7 +269,7 @@ List<PlannedReminder> planReminders({
               title: c.label == null || c.label!.trim().isEmpty
                   ? 'Clase en 15 minutos'
                   : 'Clase de ${c.label} en 15 minutos',
-              body: c.range,
+              body: [c.range, ?c.whereLabel].join(' · '),
               payload: {'t': 'class'},
             ),
           );

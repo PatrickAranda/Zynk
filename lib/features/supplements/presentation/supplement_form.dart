@@ -13,6 +13,7 @@ import '../../profile/presentation/profile_controller.dart';
 import '../../profile/presentation/widgets/form_controls.dart';
 import '../data/supplements_controller.dart';
 import '../domain/supplement.dart';
+import '../../../core/reminders/alarm_switch.dart';
 
 Future<void> showSupplementForm(
   BuildContext context, {
@@ -40,6 +41,7 @@ class _SupplementFormState extends ConsumerState<SupplementForm> {
   late final _unit = TextEditingController(text: _original?.unit);
   late final _stock = TextEditingController(text: _num(_original?.stock));
   late final _notes = TextEditingController(text: _original?.notes);
+  late bool _alarm = _original?.alarm ?? false;
 
   late SupplementKind _kind =
       _original?.kind ?? widget.kind ?? SupplementKind.supplement;
@@ -102,6 +104,7 @@ class _SupplementFormState extends ConsumerState<SupplementForm> {
       notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       look: _look,
       archived: _original?.archived ?? false,
+      alarm: _alarm,
     );
     await ref.read(supplementsProvider.notifier).put(supplement);
     if (previousPhoto != null && previousPhoto != _look.photoPath) {
@@ -307,6 +310,10 @@ class _SupplementFormState extends ConsumerState<SupplementForm> {
                 'Se descuenta en cada toma y te avisamos cuando quede poco',
             prefixIcon: Icon(Icons.inventory_2_outlined),
           ),
+        ),
+        AlarmSwitch(
+          value: _alarm,
+          onChanged: (v) => setState(() => _alarm = v),
         ),
         const FieldLabel('Nota'),
         TextField(

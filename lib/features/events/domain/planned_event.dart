@@ -47,6 +47,7 @@ class PlannedEvent implements SyncRecord {
     this.reminders = const [60],
     this.checklist = const [],
     this.countdown = false,
+    this.alarm = false,
     this.look = const ItemLook(),
   });
 
@@ -68,6 +69,9 @@ class PlannedEvent implements SyncRecord {
   final List<int> reminders;
   final List<ChecklistItem> checklist;
   final bool countdown;
+
+  /// Ring like an alarm instead of a plain notification.
+  final bool alarm;
   final ItemLook look;
 
   /// Moment reminders count back from.
@@ -100,6 +104,7 @@ class PlannedEvent implements SyncRecord {
     List<int>? reminders,
     List<ChecklistItem>? checklist,
     bool? countdown,
+    bool? alarm,
     ItemLook? look,
   }) => PlannedEvent(
     id: id,
@@ -113,6 +118,7 @@ class PlannedEvent implements SyncRecord {
     reminders: reminders ?? this.reminders,
     checklist: checklist ?? this.checklist,
     countdown: countdown ?? this.countdown,
+    alarm: alarm ?? this.alarm,
     look: look ?? this.look,
   );
 
@@ -132,6 +138,7 @@ class PlannedEvent implements SyncRecord {
       'reminders': reminders,
       'linked_checklist': [for (final c in checklist) c.toJson()],
       'countdown_enabled': countdown,
+      'alarm': alarm,
       ...look.toRow(),
     };
   }
@@ -154,6 +161,7 @@ class PlannedEvent implements SyncRecord {
           ?ChecklistItem.fromJson(c),
       ],
       countdown: row['countdown_enabled'] == true,
+      alarm: row['alarm'] == true,
       look: ItemLook.fromRow(row),
     );
   }
