@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.zynk.zynk"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 compiles against API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
