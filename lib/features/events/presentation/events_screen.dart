@@ -12,7 +12,8 @@ class EventsScreen extends StatelessWidget {
       module: ZynkModule.events,
       title: 'Eventos',
       icon: Icons.event_outlined,
-      description: 'Citas e hitos con recordatorios escalonados y cuenta regresiva.',
+      description:
+          'Citas e hitos con recordatorios escalonados y cuenta regresiva.',
     );
   }
 }

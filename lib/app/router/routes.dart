@@ -11,6 +11,8 @@ abstract final class Routes {
   static const supplements = '/supplements';
   static const events = '/events';
   static const profile = '/profile';
+  static const settings = '/settings';
+  static const onboarding = '/welcome';
 }
 
 /// Auth-flow paths used by the router's redirect.

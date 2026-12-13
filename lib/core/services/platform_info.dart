@@ -9,3 +9,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final useLoopbackOAuthProvider = Provider<bool>(
   (ref) => !kIsWeb && Platform.isWindows,
 );
+
+/// Whether the OS exposes its calendars to apps. Android does (Calendar
+/// Provider, which includes every Google/Outlook/Samsung account on the
+/// phone); Windows doesn't for unpackaged desktop apps, so there Zynk talks
+/// to Outlook / Windows Calendar through Microsoft Graph instead.
+final supportsDeviceCalendarProvider = Provider<bool>(
+  (ref) => !kIsWeb && Platform.isAndroid,
+);
+
+/// Whether to offer the direct Outlook / Windows Calendar connection.
+final supportsMicrosoftCalendarProvider = Provider<bool>(
+  (ref) => !kIsWeb && Platform.isWindows,
+);

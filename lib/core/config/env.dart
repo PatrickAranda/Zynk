@@ -15,6 +15,12 @@ abstract final class Env {
     defaultValue: 'zynk://login-callback',
   );
 
+  /// Application (client) ID of the Microsoft Entra app used to read the
+  /// user's Outlook / Windows calendar (public client, no secret).
+  static const microsoftClientId = String.fromEnvironment('MS_CLIENT_ID');
+
+  static bool get hasMicrosoftCalendar => microsoftClientId.isNotEmpty;
+
   /// True when both Supabase values were provided at build time.
   static bool get hasSupabase =>
       supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;

@@ -61,16 +61,16 @@ class ZynkModuleColors extends ThemeExtension<ZynkModuleColors> {
   const ZynkModuleColors(this._colors);
 
   factory ZynkModuleColors.forBrightness(Brightness b) => ZynkModuleColors({
-        ZynkModule.today: ModuleColor.fromSeed(ModuleSeeds.today, b),
-        ZynkModule.tasks: ModuleColor.fromSeed(ModuleSeeds.tasks, b),
-        ZynkModule.calendar: ModuleColor.fromSeed(
-          ModuleSeeds.calendar,
-          b,
-          variant: DynamicSchemeVariant.neutral,
-        ),
-        ZynkModule.supplements: ModuleColor.fromSeed(ModuleSeeds.supplements, b),
-        ZynkModule.events: ModuleColor.fromSeed(ModuleSeeds.events, b),
-      });
+    ZynkModule.today: ModuleColor.fromSeed(ModuleSeeds.today, b),
+    ZynkModule.tasks: ModuleColor.fromSeed(ModuleSeeds.tasks, b),
+    ZynkModule.calendar: ModuleColor.fromSeed(
+      ModuleSeeds.calendar,
+      b,
+      variant: DynamicSchemeVariant.neutral,
+    ),
+    ZynkModule.supplements: ModuleColor.fromSeed(ModuleSeeds.supplements, b),
+    ZynkModule.events: ModuleColor.fromSeed(ModuleSeeds.events, b),
+  });
 
   final Map<ZynkModule, ModuleColor> _colors;
 

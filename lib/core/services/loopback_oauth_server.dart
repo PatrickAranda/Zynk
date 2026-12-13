@@ -9,15 +9,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// The redirect URL must be allowed in Supabase (Authentication → URL
 /// Configuration → Redirect URLs): `http://127.0.0.1:47683/**`.
 class LoopbackOAuthServer {
-  LoopbackOAuthServer({this.port = defaultPort});
+  LoopbackOAuthServer({
+    this.port = defaultPort,
+    this.callbackPath = defaultCallbackPath,
+    this.useLocalhostName = false,
+  });
 
   static const defaultPort = 47683;
-  static const callbackPath = '/login-callback';
+  static const defaultCallbackPath = '/login-callback';
 
   final int port;
-  HttpServer? _server;
+  final String callbackPath;
 
-  String get redirectUrl => 'http://127.0.0.1:$port$callbackPath';
+  /// Redirect to `http://localhost` instead of `127.0.0.1` (Microsoft only
+  /// ignores the port for `localhost`). The server then also listens on the
+  /// IPv6 loopback, since browsers may resolve `localhost` to `::1`.
+  final bool useLocalhostName;
+
+  final List<HttpServer> _servers = [];
+
+  String get redirectUrl =>
+      'http://${useLocalhostName ? 'localhost' : '127.0.0.1'}:$port$callbackPath';
 
   /// Starts listening and returns a future that completes with the `code`
   /// query parameter of the first callback request.
@@ -28,14 +40,36 @@ class LoopbackOAuthServer {
     Duration timeout = const Duration(minutes: 5),
   }) async {
     await close();
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-    _server = server;
-    return _waitForCode(server, timeout);
+    final servers = [await HttpServer.bind(InternetAddress.loopbackIPv4, port)];
+    if (useLocalhostName) {
+      try {
+        servers.add(await HttpServer.bind(InternetAddress.loopbackIPv6, port));
+      } on SocketException {
+        // No IPv6 on this machine: 127.0.0.1 is enough.
+      }
+    }
+    _servers.addAll(servers);
+    return _waitForCode(servers, timeout);
   }
 
-  Future<String> _waitForCode(HttpServer server, Duration timeout) async {
+  Future<String> _waitForCode(
+    List<HttpServer> servers,
+    Duration timeout,
+  ) async {
+    final requests = StreamController<HttpRequest>();
+    var open = servers.length;
+    final subs = [
+      for (final s in servers)
+        s.listen(
+          requests.add,
+          onError: requests.addError,
+          onDone: () {
+            if (--open == 0) requests.close();
+          },
+        ),
+    ];
     try {
-      await for (final request in server.timeout(timeout)) {
+      await for (final request in requests.stream.timeout(timeout)) {
         if (request.uri.path != callbackPath) {
           request.response.statusCode = HttpStatus.notFound;
           await request.response.close();
@@ -53,8 +87,14 @@ class LoopbackOAuthServer {
     } on TimeoutException {
       throw const LoopbackOAuthException('El login tardó demasiado');
     } finally {
-      await server.close(force: true);
-      if (identical(_server, server)) _server = null;
+      for (final sub in subs) {
+        await sub.cancel();
+      }
+      for (final s in servers) {
+        await s.close(force: true);
+        _servers.remove(s);
+      }
+      await requests.close();
     }
   }
 
@@ -76,9 +116,11 @@ class LoopbackOAuthServer {
 
   /// Stops a pending listen, if any.
   Future<void> close() async {
-    final server = _server;
-    _server = null;
-    await server?.close(force: true);
+    final servers = [..._servers];
+    _servers.clear();
+    for (final s in servers) {
+      await s.close(force: true);
+    }
   }
 }
 

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/entrance.dart';
+import '../../../../core/widgets/zynk_logo.dart';
+
 /// Centered, width-limited column used by every auth screen, so forms read
 /// well on a phone and don't stretch on a Windows window.
 class AuthLayout extends StatelessWidget {
@@ -31,6 +34,13 @@ class AuthLayout extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Entrance(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ZynkLogo(size: 56),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   Text(title, style: textTheme.headlineMedium),
                   if (subtitle != null) ...[
                     const SizedBox(height: 8),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/module_colors.dart';
+import 'entrance.dart';
 
 /// Temporary screen body for modules that are not built yet.
 class ModulePlaceholder extends StatelessWidget {
@@ -34,18 +35,51 @@ class ModulePlaceholder extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 36,
-                  backgroundColor: colors.container,
-                  child: Icon(icon, size: 36, color: colors.onContainer),
+                Entrance(
+                  child: Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          colors.container,
+                          colors.accent.withValues(alpha: 0.35),
+                        ],
+                      ),
+                    ),
+                    child: Icon(icon, size: 40, color: colors.onContainer),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Entrance(
+                  index: 1,
+                  child: Text(title, style: textTheme.headlineSmall),
+                ),
+                const SizedBox(height: 8),
+                Entrance(
+                  index: 2,
+                  child: Text(
+                    description,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
-                Text(title, style: textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                Text(
-                  description,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium,
+                Entrance(
+                  index: 3,
+                  child: Chip(
+                    avatar: Icon(
+                      Icons.construction,
+                      size: 18,
+                      color: colors.accent,
+                    ),
+                    label: const Text('En construcción'),
+                  ),
                 ),
               ],
             ),
