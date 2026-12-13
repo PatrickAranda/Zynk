@@ -14,7 +14,6 @@ import '../../calendar/domain/external_event.dart';
 import '../../calendar/presentation/calendar_sync_controller.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
-import '../../profile/presentation/widgets/profile_avatar_button.dart';
 import '../../profile/presentation/widgets/temp_mode_selector.dart';
 import 'widgets/dashboard_card.dart';
 
@@ -70,10 +69,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     return Scaffold(
       body: SafeArea(
+        // The floating nav bar overlaps the bottom; the list pads for it.
+        bottom: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= Breakpoints.expanded;
-            final compact = constraints.maxWidth < Breakpoints.compact;
             return RefreshIndicator(
               onRefresh: () =>
                   ref.refresh(upcomingExternalEventsProvider.future),
@@ -82,7 +82,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   wide ? 32 : 16,
                   16,
                   wide ? 32 : 16,
-                  32,
+                  32 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
                   Entrance(
@@ -108,7 +108,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             ],
                           ),
                         ),
-                        if (compact) const ProfileAvatarButton(radius: 22),
                       ],
                     ),
                   ),

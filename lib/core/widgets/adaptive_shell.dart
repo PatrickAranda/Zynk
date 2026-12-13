@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/module_colors.dart';
+import 'floating_nav_bar.dart';
 import 'zynk_logo.dart';
 
 /// Window-size breakpoints (Material 3 window size classes).
@@ -25,7 +26,7 @@ class ShellDestination {
   final ZynkModule module;
 }
 
-/// Responsive scaffold: bottom [NavigationBar] on compact widths (Android),
+/// Responsive scaffold: floating bottom bar on compact widths (Android),
 /// [NavigationRail] on medium/expanded widths (Windows), extended labels
 /// from [Breakpoints.expanded] up.
 class AdaptiveShell extends StatelessWidget {
@@ -39,7 +40,7 @@ class AdaptiveShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
   final List<ShellDestination> destinations;
 
-  /// Extra widget at the bottom of the rail (e.g. profile button).
+  /// Profile button: end of the floating bar, or bottom of the rail.
   final Widget? trailing;
 
   void _onSelect(int index) => navigationShell.goBranch(
@@ -61,16 +62,18 @@ class AdaptiveShell extends StatelessWidget {
               index: navigationShell.currentIndex,
               child: navigationShell,
             ),
-            bottomNavigationBar: NavigationBar(
+            extendBody: true,
+            bottomNavigationBar: FloatingNavBar(
               selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: _onSelect,
-              indicatorColor: indicator,
-              destinations: [
+              onSelected: _onSelect,
+              trailing: trailing,
+              items: [
                 for (final d in destinations)
-                  NavigationDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
+                  FloatingNavItem(
                     label: d.label,
+                    icon: d.icon,
+                    selectedIcon: d.selectedIcon,
+                    indicatorColor: context.moduleColor(d.module).container,
                   ),
               ],
             ),
