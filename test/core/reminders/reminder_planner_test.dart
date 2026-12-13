@@ -29,6 +29,8 @@ void main() {
         start: TimeOfDay(hour: 8, minute: 30),
         end: TimeOfDay(hour: 10, minute: 0),
         label: 'Cálculo',
+        room: 'Sala 402',
+        place: GymPlace(name: 'INACAP Santiago Centro'),
       ),
     ],
     evaluations: [
@@ -215,5 +217,37 @@ void main() {
     expect(back.classSchedule.single.label, 'Cálculo');
     expect(back.evaluations.single.time, const TimeOfDay(hour: 10, minute: 0));
     expect(back.workHours.single.weekday, 2);
+  });
+
+  test('alarm items ring as alarms; classes say where they are', () {
+    final reminders = plan(
+      tasks: [
+        Task(
+          id: 't1',
+          title: 'Pagar la luz',
+          due: DateTime(2026, 12, 13, 18),
+          hasDueTime: true,
+          alarm: true,
+        ),
+        Task(
+          id: 't2',
+          title: 'Comprar pan',
+          due: DateTime(2026, 12, 13, 19),
+          hasDueTime: true,
+        ),
+      ],
+    );
+    final light = reminders.firstWhere((r) => r.title == 'Pagar la luz');
+    final bread = reminders.firstWhere((r) => r.title == 'Comprar pan');
+    expect(light.alarm, isTrue);
+    expect(bread.alarm, isFalse);
+    final cls = reminders.firstWhere((r) => r.kind == ReminderKind.classSlot);
+    expect(cls.body, contains('Sala 402 · INACAP Santiago Centro'));
+
+    final row = Task.fromRow(Task(id: 't1', title: 'x', alarm: true).toRow());
+    expect(row.alarm, isTrue);
+    final slot = WeeklySlot.fromJson(profile.classSchedule.first.toJson())!;
+    expect(slot.room, 'Sala 402');
+    expect(slot.place?.name, 'INACAP Santiago Centro');
   });
 }
