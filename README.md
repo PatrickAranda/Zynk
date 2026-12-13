@@ -16,10 +16,11 @@ Zynk es una app multiplataforma (**Android y Windows**) de gestión personal, pr
 ## Stack
 
 Flutter 3.50 (Material 3) · Supabase (Auth, PostgreSQL con RLS, Realtime) · Riverpod · go_router · freezed.
-Login con **Google** y **Microsoft** vía Supabase Auth; integración futura con Google Calendar/Tasks y Outlook/Microsoft To Do.
+Login con **correo** o **Google** vía Supabase Auth, con **verificación en dos pasos (TOTP) obligatoria**; integración futura con Google Calendar/Tasks y Outlook/Microsoft To Do.
 
 ## Puesta en marcha
 
+0. Configura Supabase siguiendo [docs/supabase-setup.md](docs/supabase-setup.md) (proyecto, claves, esquema con RLS, login con correo/Google y MFA).
 1. Copia `config/dev.example.json` a `config/dev.json` y rellena la URL y la *publishable/anon key* de tu proyecto Supabase. Ese archivo está ignorado por git; nunca subas la `service_role` key.
 2. Ejecuta:
 
