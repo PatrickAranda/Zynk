@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="assets/branding/readme-banner.svg" alt="Zynk: sincroniza tu día con tu vida real" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/branding/readme-hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/branding/readme-hero-light.svg">
+  <img src="assets/branding/readme-hero-dark.svg" alt="Zynk: sincroniza tu día con tu vida real. Calendario mensual en Windows y Android." width="100%">
+</picture>
 
 <br>
 
@@ -20,6 +24,7 @@
 </p>
 
 <a href="#-qué-es-zynk">Qué es</a> ·
+<a href="#-capturas">Capturas</a> ·
 <a href="#-funciones">Funciones</a> ·
 <a href="#-puesta-en-marcha">Puesta en marcha</a> ·
 <a href="#-arquitectura">Arquitectura</a> ·
@@ -39,6 +44,21 @@
 Al crear tu cuenta, un cuestionario de bienvenida aprende tu rutina: a qué hora despiertas y duermes, si estudias o trabajas, qué días entrenas, si tomas suplementos y cómo prefieres los recordatorios. Con eso, el **motor adaptativo** reordena la pantalla **Hoy** según la hora y tus prioridades, y ajusta el tono de las alertas y la densidad visual.
 
 Lo que haces en el teléfono aparece en el computador y al revés, sincronizado en tiempo real con **Supabase**.
+
+## ✦ Capturas
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/phone_today.png" alt="Pantalla Hoy en Android" width="250"><br><sub><b>Hoy</b> · Android</sub></td>
+    <td align="center"><img src="docs/screenshots/phone_calendar.png" alt="Calendario mensual en Android" width="250"><br><sub><b>Calendario</b> · Android</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/desktop_calendar.png" alt="Calendario mensual con panel del día en Windows" width="760"><br><sub><b>Calendario con panel del día</b> · Windows</sub></td>
+  </tr>
+</table>
+<sub>Tema oscuro, paleta índigo. Datos de ejemplo.</sub>
+</div>
 
 ## ✦ Funciones
 
