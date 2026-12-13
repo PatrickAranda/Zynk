@@ -211,6 +211,13 @@ begin
       'create trigger set_updated_at before update on public.%I
          for each row execute function public.set_updated_at()', t);
 
+    -- Explicit grants: only signed-in users reach these tables through the
+    -- Data API (anon gets nothing). Works whether or not the project grants
+    -- API access to new tables automatically.
+    execute format('revoke all on public.%I from anon', t);
+    execute format(
+      'grant select, insert, update, delete on public.%I to authenticated', t);
+
     execute format('alter table public.%I enable row level security', t);
 
     execute format(

@@ -16,6 +16,10 @@ login con **correo o Google** (Microsoft opcional) y **verificación multifactor
    - **Name:** `zynk`
    - **Database password:** genera una fuerte y guárdala en tu gestor de contraseñas.
    - **Region:** la más cercana a ti (para Chile: `South America (São Paulo)`).
+   - **GitHub (optional):** no lo conectes por ahora; las migraciones se aplican a mano.
+   - **Data access:** deja marcado *Enable Data API*, marca *Enable RLS on new
+     tables automatically* y deja **sin marcar** *Grant API access to new tables
+     automatically* (la migración da los permisos justos de forma explícita).
 3. Espera a que el proyecto termine de crearse (1–2 min).
 
 ## 2. Claves para la app (`config/dev.json`)
