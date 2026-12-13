@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/events/data/events_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/supplements/data/supplements_controller.dart';
+import '../../features/settings/presentation/appearance_controller.dart';
 import '../../features/tasks/data/tasks_controller.dart';
 import '../agenda/agenda_providers.dart';
 import '../services/local_store.dart';
 import 'notification_service.dart';
 import 'reminder_planner.dart';
+import 'reminder_sound.dart';
 
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService(ref.watch(sharedPreferencesProvider)),
@@ -51,14 +53,31 @@ final reminderSchedulerProvider = Provider<void>((ref) {
   final logs = ref.watch(supplementLogsProvider);
   final today = DateTime(now.year, now.month, now.day);
   final agenda = ref.watch(agendaForDayProvider(today));
+  // Notifications take the app's palette colour; sound changes reschedule
+  // everything on the new channel.
+  final sound = ref.watch(reminderSoundProvider);
+  final accent = ref
+      .watch(appearanceProvider.select((a) => a.palette.seed))
+      .toARGB32();
+  if (sound.accent != accent) {
+    Future.microtask(
+      () => ref
+          .read(reminderSoundProvider.notifier)
+          .set(sound.copyWith(accent: accent)),
+    );
+  }
 
   final logged = {
     for (final l in logs)
       '${l.supplementId}|${l.scheduledAt.toUtc().toIso8601String()}',
   };
 
+  var cancelled = false;
   final timer = Timer(const Duration(milliseconds: 1500), () async {
-    if (!service.isReady) return;
+    // Data can arrive before notifications finish starting up; wait for
+    // them instead of skipping this round.
+    await service.whenReady;
+    if (cancelled) return;
     final plan = planReminders(
       now: DateTime.now(),
       profile: profile,
@@ -84,9 +103,13 @@ final reminderSchedulerProvider = Provider<void>((ref) {
       } else {
         await service.hideChecklist();
       }
+      await service.pruneChannels();
     } catch (e) {
       debugPrint('Reminder scheduling failed: $e');
     }
   });
-  ref.onDispose(timer.cancel);
+  ref.onDispose(() {
+    cancelled = true;
+    timer.cancel();
+  });
 });

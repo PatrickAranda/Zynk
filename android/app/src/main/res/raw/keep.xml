@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icons and sounds are referenced by name from Dart, so the
+     release resource shrinker must keep them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/zynk_*,@drawable/ic_stat_zynk" />

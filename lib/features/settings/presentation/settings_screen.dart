@@ -13,6 +13,8 @@ import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
 import 'appearance_controller.dart';
 import 'widgets/appearance_pickers.dart';
+import 'widgets/reminder_sound_tile.dart';
+import 'widgets/sync_status_card.dart';
 
 /// App settings: appearance, reminders, calendars and account shortcuts.
 class SettingsScreen extends ConsumerWidget {
@@ -54,6 +56,9 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
       ),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Sincronización'),
+      const SyncStatusCard(),
       const SizedBox(height: 20),
       const SectionHeader(title: 'Recordatorios'),
       Card(
@@ -111,6 +116,8 @@ class SettingsScreen extends ConsumerWidget {
                       }
                     : null,
               ),
+            if (NotificationService.supported)
+              ReminderSoundTile(enabled: profile.remindersEnabled),
             if (NotificationService.supported)
               ListTile(
                 leading: const Icon(Icons.notification_add_outlined),
