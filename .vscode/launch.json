@@ -1,0 +1,20 @@
+{
+  // F5 in VS Code. "Zynk" uses your Supabase keys from config/dev.json
+  // (login, MFA and sync); "Zynk (modo local)" runs without an account.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Zynk",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "args": ["--dart-define-from-file=config/dev.json"]
+    },
+    {
+      "name": "Zynk (modo local)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    }
+  ]
+}
