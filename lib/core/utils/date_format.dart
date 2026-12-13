@@ -36,6 +36,10 @@ abstract final class EsDate {
   static String long(DateTime d) =>
       '${d.day} de ${months[d.month - 1]} de ${d.year}';
 
+  /// "Diciembre 2026"
+  static String monthYear(DateTime d) =>
+      '${_cap(months[d.month - 1])} ${d.year}';
+
   /// "Domingo, 13 de diciembre"
   static String weekdayLong(DateTime d) =>
       '${_cap(weekdays[d.weekday - 1])}, ${d.day} de ${months[d.month - 1]}';

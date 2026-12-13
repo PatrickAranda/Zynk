@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zynk/app/app.dart';
 import 'package:zynk/core/services/local_store.dart';
@@ -13,13 +14,21 @@ final onboardedProfile = UserProfile(
 );
 
 /// Builds the app in local mode with mocked on-device storage.
-Future<ProviderScope> appWith({UserProfile? profile}) async {
+Future<ProviderScope> appWith({
+  UserProfile? profile,
+  List<Override> overrides = const [],
+  Map<String, Object> prefs = const {},
+}) async {
   SharedPreferences.setMockInitialValues({
     if (profile != null) 'profile.v1.local': jsonEncode(profile.toJson()),
+    ...prefs,
   });
-  final prefs = await SharedPreferences.getInstance();
+  final store = await SharedPreferences.getInstance();
   return ProviderScope(
-    overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(store),
+      ...overrides,
+    ],
     child: const ZynkApp(),
   );
 }

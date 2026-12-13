@@ -75,8 +75,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= Breakpoints.expanded;
             return RefreshIndicator(
-              onRefresh: () =>
-                  ref.refresh(upcomingExternalEventsProvider.future),
+              onRefresh: () {
+                ref.invalidate(phoneMirrorSyncProvider);
+                return ref.refresh(upcomingExternalEventsProvider.future);
+              },
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
                   wide ? 32 : 16,
