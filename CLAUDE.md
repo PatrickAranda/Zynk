@@ -129,3 +129,26 @@ dart run build_runner build --delete-conflicting-outputs
 4. **Pragmatismo MVP:** Prioriza soluciones limpias, simples y funcionales para la Fase 1 (MVP) antes de añadir abstracciones o dependencias complejas.
 5. **Idioma y estilo:** Responde y explica decisiones en **español** claro y directo; escribe todo el código, identificadores, nombres de archivos y comentarios técnicos en **inglés**.
 6. **Calidad de código:** Evita widgets monolíticos (extrae sub-widgets reutilizables), usa `const` siempre que sea posible y mantén la lógica de negocio fuera de los widgets (en controladores/providers o casos de uso).
+---
+
+## 10. Metodología de Trabajo (Pull Requests)
+Acordada con Patrick (`YellDiff`), dueño del repositorio. Es obligatoria para todo cambio:
+
+1. **Nunca trabajar directo en `main`.** Todo cambio se hace en una rama propia (`feature/...`, `fix/...`, `docs/...` o la rama asignada a la sesión) y se entrega como **pull request** hacia `main`.
+2. **Patrick revisa y prueba antes de fusionar.** Claude nunca hace push a `main` ni fusiona un PR; solo Patrick fusiona, después de probarlo.
+3. **Cada PR incluye comandos de prueba.** La sección *Cómo probarlo* de la plantilla (`.github/pull_request_template.md`) lista los comandos exactos para traer la rama y probarla en Windows y/o Android, más los pasos manuales a verificar en la app. Al entregar un PR, Claude también da esos comandos en su respuesta.
+4. **Verificación previa.** Antes de abrir o actualizar un PR, `flutter analyze` y `flutter test` deben pasar. El workflow de CI (`.github/workflows/ci.yml`) los repite en cada PR.
+5. **Acreditar a Patrick en cada commit.** Todo commit lleva a Patrick como autor o, si no, la línea `Co-authored-by: Patrick <169085124+YellDiff@users.noreply.github.com>` al final del mensaje.
+6. **Commits pequeños y descriptivos** (estilo *Conventional Commits*: `feat:`, `fix:`, `docs:`, `chore:`, `test:`), en inglés.
+
+Comandos base para probar cualquier PR en el PC de Patrick:
+
+```bash
+git fetch origin
+git switch <rama-del-pr>
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d windows --dart-define-from-file=config/dev.json
+flutter run -d android --dart-define-from-file=config/dev.json
+```
