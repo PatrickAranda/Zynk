@@ -11,6 +11,8 @@ class WeeklySlot {
     required this.start,
     required this.end,
     this.label,
+    this.room,
+    this.place,
   });
 
   /// ISO weekday, 1 = Monday.
@@ -21,6 +23,21 @@ class WeeklySlot {
   /// Subject of a class (unused for work hours).
   final String? label;
 
+  /// Room or building of a class (e.g. "Sala 402, edificio B").
+  final String? room;
+
+  /// School, university or institute, ideally picked from Google Maps.
+  final GymPlace? place;
+
+  /// "Sala 402 · INACAP Santiago Centro", or null when neither is set.
+  String? get whereLabel {
+    final parts = [
+      if (room != null && room!.trim().isNotEmpty) room!.trim(),
+      ?place?.name,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   int get startMinutes => start.hour * 60 + start.minute;
 
   String get range => '${EsDate.time(start)} – ${EsDate.time(end)}';
@@ -30,11 +47,15 @@ class WeeklySlot {
     TimeOfDay? start,
     TimeOfDay? end,
     String? label,
+    String? room,
+    GymPlace? place,
   }) => WeeklySlot(
     weekday: weekday ?? this.weekday,
     start: start ?? this.start,
     end: end ?? this.end,
     label: label ?? this.label,
+    room: room ?? this.room,
+    place: place ?? this.place,
   );
 
   Map<String, Object?> toJson() => {
@@ -42,6 +63,8 @@ class WeeklySlot {
     'start': writeTime(start),
     'end': writeTime(end),
     if (label != null && label!.trim().isNotEmpty) 'subject': label!.trim(),
+    if (room != null && room!.trim().isNotEmpty) 'room': room!.trim(),
+    if (place != null) 'place': place!.toJson(),
   };
 
   static WeeklySlot? fromJson(Object? v) {
@@ -57,6 +80,8 @@ class WeeklySlot {
       start: start,
       end: end,
       label: v['subject'] as String?,
+      room: v['room'] as String?,
+      place: GymPlace.fromJson(v['place']),
     );
   }
 
@@ -122,7 +147,8 @@ class SchoolEvaluation {
   }
 }
 
-/// The user's gym, picked from Google Maps (or typed by hand).
+/// A place picked from Google Maps (or typed by hand): the user's gym or
+/// the institution where a class takes place.
 @immutable
 class GymPlace {
   const GymPlace({

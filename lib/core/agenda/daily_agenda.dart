@@ -184,7 +184,7 @@ List<AgendaEntry> buildDailyAgenda({
           title: c.label == null || c.label!.trim().isEmpty
               ? 'Clase'
               : 'Clase de ${c.label}',
-          subtitle: c.range,
+          subtitle: [c.range, ?c.whereLabel].join(' · '),
           time: at(c.start),
           done: at(c.end).isBefore(now),
           look: const ItemLook(icon: 'school'),

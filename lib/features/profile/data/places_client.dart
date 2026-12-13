@@ -26,7 +26,16 @@ class PlacesClient {
   bool get enabled => _apiKey.isNotEmpty;
 
   /// Gyms matching [query] (e.g. "Smart Fit Providencia").
-  Future<List<GymPlace>> searchGyms(String query) async {
+  Future<List<GymPlace>> searchGyms(String query) =>
+      searchPlaces(query, includedType: 'gym');
+
+  /// Places matching [query], optionally of one Google Maps type (e.g.
+  /// `gym`). Schools, universities and institutes use different types, so
+  /// they are searched by text alone.
+  Future<List<GymPlace>> searchPlaces(
+    String query, {
+    String? includedType,
+  }) async {
     if (!enabled || query.trim().length < 2) return const [];
     final response = await _http.post(
       _endpoint,
@@ -37,7 +46,7 @@ class PlacesClient {
       },
       body: jsonEncode({
         'textQuery': query.trim(),
-        'includedType': 'gym',
+        'includedType': ?includedType,
         'languageCode': 'es',
         'regionCode': 'CL',
         'pageSize': 8,

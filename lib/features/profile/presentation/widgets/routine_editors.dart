@@ -157,7 +157,7 @@ class GymPicker extends ConsumerWidget {
     Future<void> search() async {
       final picked = await showAdaptiveForm<GymPlace>(
         context,
-        builder: (_) => GymSearch(initial: g?.name),
+        builder: (_) => PlaceSearch.gym(initial: g?.name),
       );
       if (picked != null) {
         onChanged(picked);
@@ -205,16 +205,45 @@ class GymPicker extends ConsumerWidget {
 }
 
 /// Search box over the Places API; also accepts a typed name.
-class GymSearch extends ConsumerStatefulWidget {
-  const GymSearch({super.key, this.initial});
+/// Google Maps place search (Places API New), with a typed-name fallback
+/// when no API key is configured.
+class PlaceSearch extends ConsumerStatefulWidget {
+  const PlaceSearch({
+    super.key,
+    this.initial,
+    required this.title,
+    required this.hintText,
+    required this.resultIcon,
+    this.includedType,
+  });
+
+  /// Gym search ("Smart Fit Providencia").
+  const PlaceSearch.gym({super.key, this.initial})
+    : title = 'Tu gimnasio',
+      hintText = 'Ej.: Smart Fit Providencia',
+      resultIcon = Icons.fitness_center,
+      includedType = 'gym';
+
+  /// School, university or institute search.
+  const PlaceSearch.school({super.key, this.initial})
+    : title = 'Institución',
+      hintText = 'Ej.: INACAP Santiago Centro, Universidad de Chile',
+      resultIcon = Icons.school_outlined,
+      includedType = null;
 
   final String? initial;
+  final String title;
+  final String hintText;
+  final IconData resultIcon;
+
+  /// Google Maps place type to restrict to, if any.
+  final String? includedType;
 
   @override
-  ConsumerState<GymSearch> createState() => _GymSearchState();
+  ConsumerState<PlaceSearch> createState() => _PlaceSearchState();
 }
 
-class _GymSearchState extends ConsumerState<GymSearch> {
+class _PlaceSearchState extends ConsumerState<PlaceSearch> {
   late final _query = TextEditingController(text: widget.initial);
   Timer? _debounce;
   List<GymPlace> _results = const [];
@@ -241,11 +270,14 @@ class _GymSearchState extends ConsumerState<GymSearch> {
       _error = null;
     });
     try {
-      final results = await client.searchGyms(value);
+      final results = await client.searchPlaces(
+        value,
+        includedType: widget.includedType,
+      );
       if (!mounted || _query.text != value) return;
       setState(() => _results = results);
     } catch (e) {
-      debugPrint('Gym search failed: $e');
+      debugPrint('Place search failed: $e');
       if (mounted) {
         setState(() => _error = 'No pudimos buscar en Google Maps.');
         ref.toast.error('Búsqueda en Google Maps no disponible.');
@@ -266,7 +298,7 @@ class _GymSearchState extends ConsumerState<GymSearch> {
     final enabled = ref.watch(placesClientProvider).enabled;
     final typed = _query.text.trim();
     return FormScaffold(
-      title: 'Tu gimnasio',
+      title: widget.title,
       saveLabel: 'Usar “${typed.isEmpty ? '…' : typed}”',
       onSave: typed.isEmpty ? null : _useTyped,
       children: [
@@ -275,7 +307,7 @@ class _GymSearchState extends ConsumerState<GymSearch> {
           autofocus: true,
           decoration: InputDecoration(
             labelText: 'Nombre y comuna',
-            hintText: 'Ej.: Smart Fit Providencia',
+            hintText: widget.hintText,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _loading
                 ? const Padding(
@@ -323,7 +355,7 @@ class _GymSearchState extends ConsumerState<GymSearch> {
           Card(
             margin: const EdgeInsets.symmetric(vertical: 4),
             child: ListTile(
-              leading: const Icon(Icons.fitness_center),
+              leading: Icon(widget.resultIcon),
               title: Text(g.name),
               subtitle: g.address == null ? null : Text(g.address!),
               onTap: () => Navigator.pop(context, g),
@@ -372,6 +404,10 @@ class WeeklySlotsEditor extends StatelessWidget {
       builder: (_) => _SlotForm(
         initial: current,
         labelHint: labelHint,
+        defaultPlace: [
+          for (final s in slots)
+            if (s.place != null) s.place!,
+        ].lastOrNull,
         defaultStart: defaultStart,
         defaultEnd: defaultEnd,
       ),
@@ -401,7 +437,9 @@ class WeeklySlotsEditor extends StatelessWidget {
                     ? s.range
                     : (s.label?.isNotEmpty == true ? s.label! : 'Clase'),
               ),
-              subtitle: labelHint == null ? null : Text(s.range),
+              subtitle: labelHint == null
+                  ? null
+                  : Text([s.range, ?s.whereLabel].join(' · ')),
               onTap: () => _edit(context, index: slots.indexOf(s)),
               trailing: IconButton(
                 tooltip: 'Quitar',
@@ -428,12 +466,16 @@ class _SlotForm extends StatefulWidget {
   const _SlotForm({
     this.initial,
     this.labelHint,
+    this.defaultPlace,
     required this.defaultStart,
     required this.defaultEnd,
   });
 
   final WeeklySlot? initial;
   final String? labelHint;
+
+  /// Institution of the other classes, offered for new ones.
+  final GymPlace? defaultPlace;
   final TimeOfDay defaultStart;
   final TimeOfDay defaultEnd;
 
@@ -448,11 +490,24 @@ class _SlotFormState extends State<_SlotForm> {
   late TimeOfDay _start = widget.initial?.start ?? widget.defaultStart;
   late TimeOfDay _end = widget.initial?.end ?? widget.defaultEnd;
   late final _label = TextEditingController(text: widget.initial?.label);
+  late final _room = TextEditingController(text: widget.initial?.room);
+  late GymPlace? _place = widget.initial == null
+      ? widget.defaultPlace
+      : widget.initial!.place;
 
   @override
   void dispose() {
     _label.dispose();
+    _room.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickPlace() async {
+    final picked = await showAdaptiveForm<GymPlace>(
+      context,
+      builder: (_) => PlaceSearch.school(initial: _place?.name),
+    );
+    if (picked != null && mounted) setState(() => _place = picked);
   }
 
   void _save() {
@@ -464,6 +519,8 @@ class _SlotFormState extends State<_SlotForm> {
           start: _start,
           end: _end,
           label: _label.text.trim().isEmpty ? null : _label.text.trim(),
+          room: _room.text.trim().isEmpty ? null : _room.text.trim(),
+          place: _place,
         ),
     ]);
   }
@@ -504,7 +561,78 @@ class _SlotFormState extends State<_SlotForm> {
             TimeButton(value: _end, onChanged: (t) => setState(() => _end = t)),
           ],
         ),
+        if (widget.labelHint != null) ...[
+          const FieldLabel('Dónde'),
+          TextField(
+            controller: _room,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Sala o ubicación (opcional)',
+              hintText: 'Ej.: Sala 402, edificio B',
+              prefixIcon: Icon(Icons.meeting_room_outlined),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _PlaceField(
+            place: _place,
+            onPick: _pickPlace,
+            onClear: () => setState(() => _place = null),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// The class's institution, with search and "open in Maps".
+class _PlaceField extends StatelessWidget {
+  const _PlaceField({
+    required this.place,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final GymPlace? place;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = place;
+    if (p == null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: onPick,
+          icon: const Icon(Icons.school_outlined),
+          label: const Text('Buscar institución en Google Maps'),
+        ),
+      );
+    }
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: const Icon(Icons.school_outlined),
+        title: Text(p.name),
+        subtitle: p.address == null ? null : Text(p.address!),
+        onTap: onPick,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Abrir en Google Maps',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () =>
+                  launchUrl(p.mapsUrl, mode: LaunchMode.externalApplication),
+            ),
+            IconButton(
+              tooltip: 'Quitar',
+              icon: const Icon(Icons.close),
+              onPressed: onClear,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
