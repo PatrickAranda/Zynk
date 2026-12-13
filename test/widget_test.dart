@@ -1,7 +1,7 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zynk/app/app.dart';
+
+import 'helpers/app_harness.dart';
 
 void main() {
   testWidgets('compact layout shows a bottom NavigationBar', (tester) async {
@@ -9,13 +9,19 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const ProviderScope(child: ZynkApp()));
+    await tester.pumpWidget(await appWith(profile: onboardedProfile));
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
+    expect(find.textContaining('Ana'), findsOneWidget);
 
-    await tester.tap(find.text('Tareas'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Tareas'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Tareas'), findsOneWidget);
   });
@@ -25,7 +31,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const ProviderScope(child: ZynkApp()));
+    await tester.pumpWidget(await appWith(profile: onboardedProfile));
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationRail), findsOneWidget);

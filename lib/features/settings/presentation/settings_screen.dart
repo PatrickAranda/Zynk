@@ -1,0 +1,146 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router/routes.dart';
+import '../../../core/widgets/entrance.dart';
+import '../../calendar/presentation/widgets/calendar_connect_card.dart';
+import '../../profile/domain/user_profile.dart';
+import '../../profile/presentation/profile_controller.dart';
+import 'appearance_controller.dart';
+import 'widgets/appearance_pickers.dart';
+
+/// App settings: appearance, reminders, calendars and account shortcuts.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ref.watch(appearanceProvider);
+    final appearance = ref.read(appearanceProvider.notifier);
+    final profile = ref.watch(
+      profileControllerProvider.select((s) => s.profile),
+    );
+    final profiles = ref.read(profileControllerProvider.notifier);
+
+    final sections = <Widget>[
+      const SectionHeader(title: 'Tema'),
+      const ThemeModePicker(),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Color'),
+      const PalettePicker(),
+      const SizedBox(height: 12),
+      Card(
+        child: Column(
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.density_medium),
+              title: const Text('Vista compacta'),
+              subtitle: const Text('Más contenido en pantalla'),
+              value: look.compact,
+              onChanged: appearance.setCompact,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.motion_photos_off_outlined),
+              title: const Text('Reducir animaciones'),
+              subtitle: const Text('Transiciones mínimas'),
+              value: look.reduceMotion,
+              onChanged: appearance.setReduceMotion,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Recordatorios'),
+      Card(
+        child: Column(
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Activar recordatorios'),
+              subtitle: const Text('Tareas, suplementos y eventos'),
+              value: profile.remindersEnabled,
+              onChanged: (v) =>
+                  profiles.update((p) => p.copyWith(remindersEnabled: v)),
+            ),
+            AnimatedCrossFade(
+              duration: const Duration(milliseconds: 250),
+              crossFadeState: profile.remindersEnabled
+                  ? CrossFadeState.showFirst
+                  : CrossFadeState.showSecond,
+              firstChild: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: _ToneSelector(
+                  value: profile.notificationTone,
+                  onChanged: (t) =>
+                      profiles.update((p) => p.copyWith(notificationTone: t)),
+                ),
+              ),
+              secondChild: const SizedBox(width: double.infinity),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Calendarios externos'),
+      const CalendarConnectCard(),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Personalización'),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.auto_awesome_outlined),
+          title: const Text('Repetir el cuestionario de bienvenida'),
+          subtitle: const Text('Vuelve a adaptar Zynk a tu rutina'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('${Routes.onboarding}?edit=1'),
+        ),
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ajustes')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              for (final (i, w) in sections.indexed)
+                Entrance(index: i ~/ 2, child: w),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToneSelector extends StatelessWidget {
+  const _ToneSelector({required this.value, required this.onChanged});
+
+  final NotificationTone value;
+  final ValueChanged<NotificationTone> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<NotificationTone>(
+            showSelectedIcon: false,
+            segments: [
+              for (final t in NotificationTone.values)
+                ButtonSegment(value: t, label: Text(t.label)),
+            ],
+            selected: {value},
+            onSelectionChanged: (s) => onChanged(s.first),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(value.hint, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}

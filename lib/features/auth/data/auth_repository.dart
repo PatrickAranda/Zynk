@@ -31,6 +31,9 @@ class AuthRepository {
 
   bool get isEnabled => _client != null;
 
+  /// The signed-in user, if any.
+  User? get currentUser => _client?.auth.currentUser;
+
   Session? get currentSession => _client?.auth.currentSession;
 
   Stream<AuthState> get authStateChanges =>
@@ -86,12 +89,16 @@ class AuthRepository {
   /// On Android the browser returns through `zynk://login-callback`, which
   /// supabase_flutter handles. On Windows the app listens on a loopback port
   /// and exchanges the returned code itself.
+  ///
+  /// Besides `openid email profile`, Zynk asks Google for the birthday so the
+  /// profile can be prefilled (see `GoogleProfileImporter`).
   Future<void> signInWithGoogle() async {
     final auth = _auth;
     if (!_useLoopback) {
       await auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: Env.authRedirectUrl,
+        scopes: googleExtraScopes,
       );
       return;
     }
@@ -100,6 +107,7 @@ class AuthRepository {
       OAuthProvider.google,
       redirectTo: _loopback.redirectUrl,
       authScreenLaunchMode: LaunchMode.externalApplication,
+      scopes: googleExtraScopes,
     );
     final code = await pendingCode;
     await auth.exchangeCodeForSession(code);
@@ -154,6 +162,9 @@ class AuthRepository {
 
   Future<void> signOut() async => _client?.auth.signOut();
 }
+
+/// Extra Google scopes requested at sign-in (space separated).
+const googleExtraScopes = 'https://www.googleapis.com/auth/user.birthday.read';
 
 /// Data the user needs to add Zynk to an authenticator app.
 class TotpEnrollment {

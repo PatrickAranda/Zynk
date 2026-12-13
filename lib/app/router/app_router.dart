@@ -13,7 +13,12 @@ import '../../features/auth/presentation/mfa_verify_screen.dart';
 import '../../features/calendar/presentation/calendar_screen.dart';
 import '../../features/dashboard/presentation/today_screen.dart';
 import '../../features/events/presentation/events_screen.dart';
+import '../../features/profile/domain/onboarding_gate.dart';
+import '../../features/profile/presentation/onboarding/onboarding_screen.dart';
+import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/profile/presentation/widgets/profile_avatar_button.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/supplements/presentation/supplements_screen.dart';
 import '../../features/tasks/presentation/tasks_screen.dart';
 import '../theme/module_colors.dart';
@@ -58,14 +63,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final auth = ref.watch(authRepositoryProvider);
   final refresh = _StreamListenable(auth.authStateChanges);
   ref.onDispose(refresh.dispose);
+  // Re-run the redirect when we learn whether onboarding is pending.
+  ref.listen(
+    profileControllerProvider.select((s) => s.needsOnboarding),
+    (_, _) => refresh.notify(),
+  );
 
   final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: Routes.today,
     refreshListenable: refresh,
-    // MFA is mandatory: signed-in users reach the app only at aal2.
-    redirect: (context, state) =>
-        authRedirect(auth.gate, state.matchedLocation, authGatePaths),
+    // MFA is mandatory: signed-in users reach the app only at aal2. New
+    // users then fill in the welcome form before anything else.
+    redirect: (context, state) {
+      final location = state.matchedLocation;
+      final gate = auth.gate;
+      return authRedirect(gate, location, authGatePaths) ??
+          onboardingRedirect(
+            gate: gate,
+            needsOnboarding: ref
+                .read(profileControllerProvider)
+                .needsOnboarding,
+            location: location,
+            onboardingPath: Routes.onboarding,
+          );
+    },
     routes: [
       GoRoute(
         path: Routes.login,
@@ -80,19 +102,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const MfaVerifyScreen(),
       ),
       GoRoute(
+        path: Routes.onboarding,
+        builder: (context, state) =>
+            OnboardingScreen(editing: state.uri.queryParameters['edit'] == '1'),
+      ),
+      GoRoute(
         path: Routes.profile,
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        path: Routes.settings,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SettingsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AdaptiveShell(
           navigationShell: shell,
           destinations: _destinations,
-          trailing: IconButton(
-            tooltip: 'Perfil',
-            icon: const Icon(Icons.person_outline),
-            onPressed: () => context.push(Routes.profile),
-          ),
+          trailing: const ProfileAvatarButton(),
         ),
         branches: [
           _branch(Routes.today, const TodayScreen()),
@@ -117,6 +145,8 @@ class _StreamListenable extends ChangeNotifier {
   _StreamListenable(Stream<dynamic> stream) {
     _sub = stream.listen((_) => notifyListeners());
   }
+
+  void notify() => notifyListeners();
 
   late final StreamSubscription<dynamic> _sub;
 
