@@ -22,3 +22,16 @@ final supportsDeviceCalendarProvider = Provider<bool>(
 final supportsMicrosoftCalendarProvider = Provider<bool>(
   (ref) => !kIsWeb && Platform.isWindows,
 );
+
+/// Value for `supplement_logs.device_origin`.
+final deviceOriginProvider = Provider<String?>((ref) {
+  if (kIsWeb) return null;
+  if (Platform.isAndroid) return 'android';
+  if (Platform.isWindows) return 'windows';
+  return null;
+});
+
+/// Whether this platform shows a persistent "today" checklist notification.
+final supportsOngoingNotificationProvider = Provider<bool>(
+  (ref) => !kIsWeb && Platform.isAndroid,
+);
