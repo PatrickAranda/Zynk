@@ -155,7 +155,7 @@ class WeekdaySelector extends StatelessWidget {
                       : scheme.surfaceContainerHighest,
                 ),
                 child: Text(
-                  EsDate.weekdayInitials[day - 1],
+                  EsDate.weekdayShort[day - 1],
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: selected.contains(day)

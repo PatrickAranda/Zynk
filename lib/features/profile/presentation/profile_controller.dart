@@ -42,7 +42,7 @@ class ProfileState {
 
   String get displayName => profile.fullName?.trim().isNotEmpty == true
       ? profile.fullName!.trim()
-      : identity?.name ?? identity?.email?.split('@').first ?? 'Tú';
+      : identity?.name ?? identity?.email?.split('@').first ?? '';
 
   /// Google photo, used when no photo was uploaded.
   String? get googleAvatarUrl => identity?.avatarUrl;

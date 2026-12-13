@@ -27,8 +27,8 @@ abstract final class EsDate {
     'domingo',
   ];
 
-  /// One-letter weekday labels, Monday first (ISO 1..7).
-  static const weekdayInitials = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  /// Two-letter weekday labels, Monday first (ISO 1..7).
+  static const weekdayShort = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 
   static String _cap(String s) => s[0].toUpperCase() + s.substring(1);
 
@@ -59,5 +59,25 @@ abstract final class EsDate {
     if (diff == 0) return 'Hoy';
     if (diff == 1) return 'Mañana';
     return weekdayLong(d);
+  }
+
+  /// "30/04/1998"
+  static String dmy(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  /// Parses "dd/mm/aaaa" (also "-" or "."), rejecting impossible dates
+  /// such as 31/02 and anything outside [first]..[last].
+  static DateTime? parseDmy(String text, {DateTime? first, DateTime? last}) {
+    final m = RegExp(r'^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$')
+        .firstMatch(text.trim());
+    if (m == null) return null;
+    final d = int.parse(m.group(1)!);
+    final mo = int.parse(m.group(2)!);
+    final y = int.parse(m.group(3)!);
+    final date = DateTime(y, mo, d);
+    if (date.year != y || date.month != mo || date.day != d) return null;
+    if (first != null && date.isBefore(first)) return null;
+    if (last != null && date.isAfter(last)) return null;
+    return date;
   }
 }

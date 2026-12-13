@@ -8,6 +8,7 @@ import '../../../settings/presentation/widgets/appearance_pickers.dart';
 import '../../domain/user_profile.dart';
 import '../profile_controller.dart';
 import '../widgets/avatar_picker.dart';
+import '../widgets/birth_date_field.dart';
 import '../widgets/form_controls.dart';
 import 'onboarding_controller.dart';
 
@@ -117,9 +118,11 @@ class OnboardingStepView extends ConsumerWidget {
         onChanged: (v) => edit((p) => p.copyWith(fullName: v)),
       ),
       const SizedBox(height: 16),
-      _BirthDateTile(
+      BirthDateField(
         value: a.birthDate,
-        onChanged: (d) => edit((p) => p.copyWith(birthDate: d)),
+        onChanged: (d) {
+          if (d != null) edit((p) => p.copyWith(birthDate: d));
+        },
       ),
       if (fromGoogle) ...[
         const SizedBox(height: 12),
@@ -395,7 +398,7 @@ class OnboardingStepView extends ConsumerWidget {
       if (a.trains)
         (
           Icons.fitness_center,
-          'Entrenas ${a.trainingDays.map((d) => EsDate.weekdayInitials[d - 1]).join(' ')}',
+          'Entrenas ${a.trainingDays.map((d) => EsDate.weekdayShort[d - 1]).join(' ')}',
         ),
       for (final s in a.sports) (Icons.sports, s),
       if (a.takesSupplements) (Icons.medication_outlined, 'Suplementos'),
@@ -467,37 +470,6 @@ class _NameFieldState extends State<_NameField> {
         prefixIcon: Icon(Icons.badge_outlined),
       ),
       onChanged: widget.onChanged,
-    );
-  }
-}
-
-class _BirthDateTile extends StatelessWidget {
-  const _BirthDateTile({required this.value, required this.onChanged});
-
-  final DateTime? value;
-  final ValueChanged<DateTime> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    return Card(
-      child: ListTile(
-        leading: const Icon(Icons.cake_outlined),
-        title: const Text('Fecha de nacimiento'),
-        subtitle: Text(value == null ? 'Opcional' : EsDate.long(value!)),
-        trailing: const Icon(Icons.edit_calendar_outlined),
-        onTap: () async {
-          final picked = await showDatePicker(
-            context: context,
-            initialDate: value ?? DateTime(now.year - 25),
-            firstDate: DateTime(1920),
-            lastDate: now,
-            initialEntryMode: DatePickerEntryMode.calendarOnly,
-            initialDatePickerMode: DatePickerMode.year,
-          );
-          if (picked != null) onChanged(picked);
-        },
-      ),
     );
   }
 }

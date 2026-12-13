@@ -9,6 +9,7 @@ import '../../auth/data/auth_repository.dart';
 import '../domain/user_profile.dart';
 import 'profile_controller.dart';
 import 'widgets/avatar_picker.dart';
+import 'widgets/birth_date_field.dart';
 import 'widgets/temp_mode_selector.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -63,7 +64,8 @@ class ProfileScreen extends ConsumerWidget {
               subtitle: Text(
                 auth.isEnabled
                     ? 'Tus datos se comparten entre Android y Windows'
-                    : 'Configura Supabase en config/dev.json para sincronizar',
+                    : 'Abre la app con config/dev.json (en VS Code, la '
+                          'configuración "Zynk") para iniciar sesión',
               ),
             ),
             if (auth.currentSession != null)
@@ -132,18 +134,36 @@ class _Header extends ConsumerWidget {
   }
 
   Future<void> _editBirthday(BuildContext context, WidgetRef ref) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
+    DateTime? picked = state.profile.birthDate;
+    final save = await showDialog<bool>(
       context: context,
-      initialDate: state.profile.birthDate ?? DateTime(now.year - 25),
-      firstDate: DateTime(1920),
-      lastDate: now,
-      initialDatePickerMode: DatePickerMode.year,
+      builder: (context) => AlertDialog(
+        title: const Text('Fecha de nacimiento'),
+        content: SizedBox(
+          width: 360,
+          child: BirthDateField(
+            value: picked,
+            autofocus: true,
+            onChanged: (d) => picked = d,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
     );
-    if (picked == null) return;
+    final date = picked;
+    if (save != true || date == null) return;
     await ref
         .read(profileControllerProvider.notifier)
-        .update((p) => p.copyWith(birthDate: picked));
+        .update((p) => p.copyWith(birthDate: date));
   }
 
   @override

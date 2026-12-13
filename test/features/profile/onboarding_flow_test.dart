@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zynk/core/widgets/floating_nav_bar.dart';
 
 import '../../helpers/app_harness.dart';
 
@@ -19,8 +20,18 @@ void main() {
     final continueButton = find.widgetWithText(FilledButton, 'Continuar');
     expect(tester.widget<FilledButton>(continueButton).onPressed, isNull);
 
-    await tester.enterText(find.byType(TextField), 'Patrick Rodríguez');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nombre completo'),
+      'Patrick Rodríguez',
+    );
+    // Birthday is typed as digits; slashes are added automatically.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Fecha de nacimiento'),
+      '30041998',
+    );
     await tester.pumpAndSettle();
+    expect(find.text('30/04/1998'), findsOneWidget);
+    expect(find.textContaining('años'), findsOneWidget);
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
 
@@ -39,7 +50,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Empezar'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingNavBar), findsOneWidget);
     expect(find.textContaining('Patrick'), findsWidgets);
   });
 }
