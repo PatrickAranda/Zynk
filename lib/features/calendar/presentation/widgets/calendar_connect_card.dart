@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../calendar_sync_controller.dart';
 
-/// Connect outside calendars: the phone's calendars on Android, an `.ics`
-/// export (Windows Calendar, Outlook, Google) everywhere.
+/// Connect outside calendars: the phone's calendars on Android, Outlook /
+/// Windows Calendar (Microsoft account) on Windows.
 class CalendarConnectCard extends ConsumerWidget {
   const CalendarConnectCard({super.key});
 
@@ -37,23 +37,18 @@ class CalendarConnectCard extends ConsumerWidget {
     }
   }
 
-  Future<void> _importIcs(BuildContext context, WidgetRef ref) async {
+  Future<void> _connectMicrosoft(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final result = await ref.read(calendarSyncProvider.notifier).importIcs();
-      if (result == null) return;
+      final account = await ref
+          .read(calendarSyncProvider.notifier)
+          .connectMicrosoft();
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '${result.count} eventos importados de "${result.name}".',
-          ),
-        ),
+        SnackBar(content: Text('Calendario de $account conectado.')),
       );
-    } catch (_) {
+    } catch (e) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Ese archivo no parece un calendario .ics.'),
-        ),
+        SnackBar(content: Text('No se pudo conectar: $e')),
       );
     }
   }
@@ -61,7 +56,8 @@ class CalendarConnectCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(calendarSyncProvider);
-    final textTheme = Theme.of(context).textTheme;
+    final controller = ref.read(calendarSyncProvider.notifier);
+    final theme = Theme.of(context);
 
     return Card(
       child: Column(
@@ -79,53 +75,42 @@ class CalendarConnectCard extends ConsumerWidget {
                   ? null
                   : (v) => _toggleDevice(context, ref, v),
             ),
-          ListTile(
-            leading: const Icon(Icons.upload_file_outlined),
-            title: Text(
-              sync.icsName == null
-                  ? 'Importar calendario (.ics)'
-                  : 'Calendario importado: ${sync.icsName}',
+          if (sync.microsoftSupported)
+            ListTile(
+              leading: const Icon(Icons.desktop_windows_outlined),
+              title: const Text('Outlook / Calendario de Windows'),
+              subtitle: Text(
+                !sync.microsoftConfigured
+                    ? 'Falta MS_CLIENT_ID en config/dev.json.'
+                    : sync.microsoftAccount != null
+                    ? 'Conectado como ${sync.microsoftAccount}'
+                    : 'Inicia sesión con tu cuenta Microsoft para ver tus '
+                          'eventos aquí.',
+              ),
+              trailing: !sync.microsoftConfigured
+                  ? null
+                  : sync.busy
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : sync.microsoftAccount == null
+                  ? FilledButton.tonal(
+                      onPressed: () => _connectMicrosoft(context, ref),
+                      child: const Text('Conectar'),
+                    )
+                  : TextButton(
+                      onPressed: controller.disconnectMicrosoft,
+                      child: const Text('Desconectar'),
+                    ),
             ),
-            subtitle: Text(
-              sync.deviceSupported
-                  ? 'Un archivo exportado de otro calendario.'
-                  : 'Exporta tu calendario de Windows u Outlook como .ics '
-                        'y elígelo aquí.',
-            ),
-            trailing: sync.icsName == null
-                ? FilledButton.tonal(
-                    onPressed: sync.busy
-                        ? null
-                        : () => _importIcs(context, ref),
-                    child: const Text('Elegir'),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Actualizar',
-                        onPressed: sync.busy
-                            ? null
-                            : () => _importIcs(context, ref),
-                        icon: const Icon(Icons.refresh),
-                      ),
-                      IconButton(
-                        tooltip: 'Quitar',
-                        onPressed: ref
-                            .read(calendarSyncProvider.notifier)
-                            .removeIcs,
-                        icon: const Icon(Icons.link_off),
-                      ),
-                    ],
-                  ),
-          ),
-          if (!sync.deviceSupported)
+          if (!sync.deviceSupported && !sync.microsoftSupported)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.all(16),
               child: Text(
-                'La conexión directa con Outlook / Microsoft To Do y Google '
-                'Calendar llega en la siguiente fase.',
-                style: textTheme.bodySmall,
+                'Los calendarios externos están disponibles en Android y '
+                'Windows.',
+                style: theme.textTheme.bodySmall,
               ),
             ),
         ],

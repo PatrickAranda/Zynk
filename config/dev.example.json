@@ -1,5 +1,6 @@
 {
   "SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
   "SUPABASE_PUBLISHABLE_KEY": "your-publishable-or-anon-key",
-  "AUTH_REDIRECT_URL": "zynk://login-callback"
+  "AUTH_REDIRECT_URL": "zynk://login-callback",
+  "MS_CLIENT_ID": "your-microsoft-entra-application-client-id"
 }

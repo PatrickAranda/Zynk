@@ -11,26 +11,41 @@ class CalendarSyncState {
   const CalendarSyncState({
     required this.deviceSupported,
     required this.deviceEnabled,
-    this.icsName,
+    required this.microsoftSupported,
+    required this.microsoftConfigured,
+    this.microsoftAccount,
     this.busy = false,
   });
 
+  /// Android: the phone's calendars.
   final bool deviceSupported;
   final bool deviceEnabled;
-  final String? icsName;
+
+  /// Windows: Outlook / Windows Calendar via Microsoft Graph.
+  final bool microsoftSupported;
+
+  /// `MS_CLIENT_ID` is present in config/dev.json.
+  final bool microsoftConfigured;
+
+  /// Connected Microsoft account (email), if any.
+  final String? microsoftAccount;
   final bool busy;
 
-  bool get anyConnected => deviceEnabled || icsName != null;
+  bool get anyConnected => deviceEnabled || microsoftAccount != null;
 
   CalendarSyncState copyWith({
     bool? deviceEnabled,
-    String? icsName,
-    bool clearIcs = false,
+    String? microsoftAccount,
+    bool clearMicrosoft = false,
     bool? busy,
   }) => CalendarSyncState(
     deviceSupported: deviceSupported,
     deviceEnabled: deviceEnabled ?? this.deviceEnabled,
-    icsName: clearIcs ? null : icsName ?? this.icsName,
+    microsoftSupported: microsoftSupported,
+    microsoftConfigured: microsoftConfigured,
+    microsoftAccount: clearMicrosoft
+        ? null
+        : microsoftAccount ?? this.microsoftAccount,
     busy: busy ?? this.busy,
   );
 }
@@ -42,11 +57,21 @@ class CalendarSyncController extends Notifier<CalendarSyncState> {
   @override
   CalendarSyncState build() {
     final repo = ref.watch(externalCalendarRepositoryProvider);
-    final supported = ref.watch(supportsDeviceCalendarProvider);
+    final device = ref.watch(supportsDeviceCalendarProvider);
+    final microsoft = ref.watch(supportsMicrosoftCalendarProvider);
+    if (microsoft && repo.microsoftConfigured) {
+      Future.microtask(() async {
+        final account = await repo.microsoftAccount();
+        if (ref.mounted && account != null) {
+          state = state.copyWith(microsoftAccount: account);
+        }
+      });
+    }
     return CalendarSyncState(
-      deviceSupported: supported,
-      deviceEnabled: supported && repo.deviceEnabled,
-      icsName: repo.icsName,
+      deviceSupported: device,
+      deviceEnabled: device && repo.deviceEnabled,
+      microsoftSupported: microsoft,
+      microsoftConfigured: repo.microsoftConfigured,
     );
   }
 
@@ -55,14 +80,14 @@ class CalendarSyncController extends Notifier<CalendarSyncState> {
     if (!state.deviceSupported) return false;
     state = state.copyWith(busy: true);
     try {
-      if (enabled) {
-        final granted = await _repo.enableDeviceCalendar();
-        state = state.copyWith(deviceEnabled: granted, busy: false);
-        return granted;
+      if (!enabled) {
+        await _repo.disableDeviceCalendar();
+        state = state.copyWith(deviceEnabled: false, busy: false);
+        return true;
       }
-      await _repo.disableDeviceCalendar();
-      state = state.copyWith(deviceEnabled: false, busy: false);
-      return true;
+      final granted = await _repo.enableDeviceCalendar();
+      state = state.copyWith(deviceEnabled: granted, busy: false);
+      return granted;
     } catch (_) {
       state = state.copyWith(busy: false);
       rethrow;
@@ -71,24 +96,22 @@ class CalendarSyncController extends Notifier<CalendarSyncState> {
 
   Future<void> openPermissionSettings() => _repo.openPermissionSettings();
 
-  Future<IcsImportResult?> importIcs() async {
+  /// Opens the Microsoft sign-in in the browser. Returns the account email.
+  Future<String> connectMicrosoft() async {
     state = state.copyWith(busy: true);
     try {
-      final result = await _repo.importIcsFile();
-      state = state.copyWith(
-        icsName: result?.name ?? state.icsName,
-        busy: false,
-      );
-      return result;
+      final account = await _repo.connectMicrosoft();
+      state = state.copyWith(microsoftAccount: account, busy: false);
+      return account;
     } catch (_) {
       state = state.copyWith(busy: false);
       rethrow;
     }
   }
 
-  Future<void> removeIcs() async {
-    await _repo.removeIcs();
-    state = state.copyWith(clearIcs: true);
+  Future<void> disconnectMicrosoft() async {
+    await _repo.disconnectMicrosoft();
+    state = state.copyWith(clearMicrosoft: true);
   }
 }
 
@@ -109,17 +132,16 @@ final upcomingExternalEventsProvider = FutureProvider<List<ExternalEvent>>((
   final from = DateTime(now.year, now.month, now.day);
   final to = from.add(const Duration(days: upcomingDays));
 
-  final events = <ExternalEvent>[
-    if (sync.icsName != null)
-      ...repo.icsEvents().where(
-        (e) => e.end.isAfter(from) && e.start.isBefore(to),
-      ),
+  final sources = <Future<List<ExternalEvent>>>[
+    if (sync.deviceEnabled) repo.deviceEvents(from, to),
+    if (sync.microsoftAccount != null) repo.microsoftEvents(from, to),
   ];
-  if (sync.deviceEnabled) {
+  final events = <ExternalEvent>[];
+  for (final source in sources) {
     try {
-      events.addAll(await repo.deviceEvents(from, to));
+      events.addAll(await source);
     } catch (e) {
-      debugPrint('Device calendar read failed: $e');
+      debugPrint('External calendar read failed: $e');
     }
   }
   events.sort((a, b) => a.start.compareTo(b.start));

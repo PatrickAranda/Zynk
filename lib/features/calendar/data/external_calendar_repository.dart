@@ -1,34 +1,24 @@
-import 'dart:convert';
-
 import 'package:device_calendar_plus/device_calendar_plus.dart' as dc;
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/services/local_store.dart';
-import '../../../core/utils/ics_parser.dart';
 import '../domain/external_event.dart';
-
-/// Result of importing an `.ics` file.
-class IcsImportResult {
-  const IcsImportResult({required this.name, required this.count});
-
-  final String name;
-  final int count;
-}
+import 'microsoft_calendar_client.dart';
 
 /// Reads events that live outside Zynk: the phone's calendars (Android) and
-/// an imported `.ics` file (any platform, the way to bring Windows Calendar
-/// or Outlook events in).
+/// Outlook / Windows Calendar through Microsoft Graph (Windows).
 class ExternalCalendarRepository {
-  ExternalCalendarRepository(this._prefs);
+  ExternalCalendarRepository(this._prefs, this._microsoft);
 
   final SharedPreferences _prefs;
 
+  /// Null when `MS_CLIENT_ID` is missing from config/dev.json.
+  final MicrosoftCalendarClient? _microsoft;
+
   static const _deviceEnabledKey = 'calendar.device_enabled';
-  static const _icsEventsKey = 'calendar.ics_events.v1';
-  static const _icsNameKey = 'calendar.ics_name';
 
   dc.DeviceCalendar get _device => dc.DeviceCalendar.instance;
 
@@ -76,61 +66,18 @@ class ExternalCalendarRepository {
     ];
   }
 
-  // --- Imported .ics ------------------------------------------------------------
+  // --- Outlook / Windows Calendar ------------------------------------------------
 
-  String? get icsName => _prefs.getString(_icsNameKey);
+  bool get microsoftConfigured => _microsoft != null;
 
-  List<ExternalEvent> icsEvents() {
-    final raw = _prefs.getString(_icsEventsKey);
-    if (raw == null) return const [];
-    try {
-      return [
-        for (final e in jsonDecode(raw) as List)
-          ExternalEvent.fromJson((e as Map).cast()),
-      ];
-    } on FormatException {
-      return const [];
-    }
-  }
+  Future<String?> microsoftAccount() async => _microsoft?.account();
 
-  /// Lets the user pick an `.ics` file and stores its events on the device.
-  /// Returns null if the picker was cancelled.
-  Future<IcsImportResult?> importIcsFile() async {
-    const group = XTypeGroup(
-      label: 'Calendario (.ics)',
-      extensions: ['ics'],
-      mimeTypes: ['text/calendar'],
-      uniformTypeIdentifiers: ['com.apple.ical.ics'],
-    );
-    final file = await openFile(acceptedTypeGroups: const [group]);
-    if (file == null) return null;
-    final calendar = parseIcs(await file.readAsString());
-    final name = calendar.name ?? file.name.replaceAll(RegExp(r'\.ics$'), '');
-    final events = [
-      for (final e in calendar.events)
-        ExternalEvent(
-          id: 'ics:${e.uid}:${e.start.millisecondsSinceEpoch}',
-          title: e.summary,
-          start: e.start,
-          end: e.end,
-          allDay: e.allDay,
-          location: e.location,
-          calendarName: name,
-          source: ExternalSource.icsFile,
-        ),
-    ];
-    await _prefs.setString(
-      _icsEventsKey,
-      jsonEncode([for (final e in events) e.toJson()]),
-    );
-    await _prefs.setString(_icsNameKey, name);
-    return IcsImportResult(name: name, count: events.length);
-  }
+  Future<String> connectMicrosoft() => _microsoft!.connect();
 
-  Future<void> removeIcs() async {
-    await _prefs.remove(_icsEventsKey);
-    await _prefs.remove(_icsNameKey);
-  }
+  Future<void> disconnectMicrosoft() async => _microsoft?.disconnect();
+
+  Future<List<ExternalEvent>> microsoftEvents(DateTime from, DateTime to) =>
+      _microsoft!.events(from, to);
 }
 
 /// Parses `#RRGGBB` / `#AARRGGBB`.
@@ -142,6 +89,15 @@ Color? parseHexColor(String? hex) {
   return v == null || h.length != 8 ? null : Color(v);
 }
 
+final microsoftCalendarClientProvider = Provider<MicrosoftCalendarClient?>(
+  (ref) => Env.hasMicrosoftCalendar
+      ? MicrosoftCalendarClient(clientId: Env.microsoftClientId)
+      : null,
+);
+
 final externalCalendarRepositoryProvider = Provider<ExternalCalendarRepository>(
-  (ref) => ExternalCalendarRepository(ref.watch(sharedPreferencesProvider)),
+  (ref) => ExternalCalendarRepository(
+    ref.watch(sharedPreferencesProvider),
+    ref.watch(microsoftCalendarClientProvider),
+  ),
 );

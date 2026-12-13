@@ -9,7 +9,7 @@ void main() {
     title: 't',
     start: start,
     end: end,
-    source: ExternalSource.icsFile,
+    source: ExternalSource.microsoft,
   );
 
   test('occursOn covers multi-day and zero-length events', () {

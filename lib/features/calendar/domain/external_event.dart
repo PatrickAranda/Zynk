@@ -5,8 +5,8 @@ enum ExternalSource {
   /// The phone's calendars (Google, Outlook, Samsung... accounts on Android).
   device,
 
-  /// An `.ics` file exported from Windows Calendar / Outlook / Google.
-  icsFile,
+  /// Outlook / Windows Calendar through Microsoft Graph.
+  microsoft,
 }
 
 /// An event that lives outside Zynk and is shown read-only in its views.
@@ -43,25 +43,4 @@ class ExternalEvent {
         : start.add(const Duration(minutes: 1));
     return start.isBefore(dayEnd) && effectiveEnd.isAfter(dayStart);
   }
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'start': start.toIso8601String(),
-    'end': end.toIso8601String(),
-    'all_day': allDay,
-    'location': location,
-    'calendar_name': calendarName,
-  };
-
-  factory ExternalEvent.fromJson(Map<String, Object?> json) => ExternalEvent(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    start: DateTime.parse(json['start'] as String),
-    end: DateTime.parse(json['end'] as String),
-    allDay: json['all_day'] == true,
-    location: json['location'] as String?,
-    calendarName: json['calendar_name'] as String?,
-    source: ExternalSource.icsFile,
-  );
 }

@@ -7,7 +7,6 @@ import '../../../app/theme/module_colors.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../dashboard/presentation/widgets/dashboard_card.dart';
-import '../../profile/presentation/widgets/profile_avatar_button.dart';
 import '../domain/external_event.dart';
 import 'calendar_sync_controller.dart';
 import 'widgets/calendar_connect_card.dart';
@@ -30,10 +29,6 @@ class CalendarScreen extends ConsumerWidget {
             tooltip: 'Calendarios conectados',
             icon: const Icon(Icons.sync_alt),
             onPressed: () => context.push(Routes.settings),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
-            child: ProfileAvatarButton(),
           ),
         ],
       ),
@@ -68,7 +63,12 @@ class _ConnectPrompt extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.moduleColor(ZynkModule.calendar);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const SizedBox(height: 24),
         Entrance(
@@ -145,7 +145,12 @@ class _Agenda extends StatelessWidget {
     final theme = Theme.of(context);
     final entries = days.entries.toList();
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: entries.length,
       itemBuilder: (context, i) {
         final MapEntry(key: day, value: list) = entries[i];
