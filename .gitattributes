@@ -1,0 +1,17 @@
+# Store text files with LF line endings in the repository, whatever the OS.
+# Without this, files that Flutter regenerates on Windows (with CRLF), such
+# as windows/flutter/generated_plugin_registrant.cc, show up as modified and
+# block `git switch`.
+* text=auto
+
+# Windows scripts keep CRLF in the working tree.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.wav binary
+*.jar binary
