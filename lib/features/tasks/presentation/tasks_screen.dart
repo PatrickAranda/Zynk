@@ -215,7 +215,10 @@ class TaskTile extends ConsumerWidget {
           if (wide) {
             ref.read(_selectedTaskProvider.notifier).set(task.id);
           } else {
-            showTaskForm(context, task: task);
+            showAdaptiveForm<void>(
+              context,
+              builder: (_) => TaskDetailSheet(taskId: task.id),
+            );
           }
         },
         leading: Row(
@@ -341,6 +344,24 @@ class _SwipeBackground extends StatelessWidget {
 }
 
 /// Side panel with everything about one task (desktop).
+/// Task details on phones (bottom sheet), following live changes such as
+/// a subtask checked or the task edited from the pencil button.
+class TaskDetailSheet extends ConsumerWidget {
+  const TaskDetailSheet({super.key, required this.taskId});
+
+  final String taskId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(tasksProvider);
+    final task = ref.read(tasksProvider.notifier).byId(taskId);
+    if (task == null) {
+      return const Center(child: Text('Esta tarea ya no existe.'));
+    }
+    return TaskDetail(task: task);
+  }
+}
+
 class TaskDetail extends ConsumerWidget {
   const TaskDetail({super.key, required this.task});
 
@@ -394,6 +415,14 @@ class TaskDetail extends ConsumerWidget {
               Chip(
                 avatar: const Icon(Icons.repeat, size: 18),
                 label: Text(task.recurrence!.label),
+              ),
+            if (task.remind)
+              Chip(
+                avatar: Icon(
+                  task.alarm ? Icons.alarm : Icons.notifications_outlined,
+                  size: 18,
+                ),
+                label: Text(task.alarm ? 'Suena como alarma' : 'Notificación'),
               ),
           ],
         ),
