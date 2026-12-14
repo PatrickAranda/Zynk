@@ -18,9 +18,11 @@ import '../../../core/widgets/adaptive_shell.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../calendar/domain/external_event.dart';
 import '../../calendar/presentation/calendar_sync_controller.dart';
+import '../../calendar/presentation/zynk_calendar_items.dart';
 import '../../events/data/events_controller.dart';
 import '../../events/presentation/event_form.dart';
 import '../../events/presentation/events_screen.dart';
+import '../../profile/domain/routine.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
 import '../../profile/presentation/widgets/temp_mode_selector.dart';
@@ -78,6 +80,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             profile: profile,
             now: _now,
           ),
+          DashboardSection.studies => _StudiesCard(profile: profile, now: _now),
         },
     ];
 
@@ -309,19 +312,30 @@ class _AgendaCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(calendarSyncProvider);
     final events = ref.watch(upcomingExternalEventsProvider);
+    final profile = ref.watch(
+      profileControllerProvider.select((s) => s.profile),
+    );
+    final day = DateTime(now.year, now.month, now.day);
+    // Classes and evaluations show up even without a connected calendar.
+    final school = schoolCalendarItems(
+      profile,
+      DateTimeRange(start: day, end: day.add(const Duration(days: 1))),
+      respectTempMode: true,
+    );
     final today = [
       for (final e in events.value ?? const <ExternalEvent>[])
         if (e.occursOn(now)) e,
-    ];
+      ...school,
+    ]..sort(_byStart);
 
     Widget body;
-    if (!sync.anyConnected) {
+    if (!sync.anyConnected && today.isEmpty) {
       body = DashboardEmpty(
         text: 'Conecta tu calendario para ver aquí tus citas de hoy.',
         action: 'Conectar',
         onAction: () => context.push(Routes.settings),
       );
-    } else if (events.isLoading && !events.hasValue) {
+    } else if (sync.anyConnected && events.isLoading && !events.hasValue) {
       body = const Padding(
         padding: EdgeInsets.all(12),
         child: LinearProgressIndicator(),
@@ -330,7 +344,7 @@ class _AgendaCard extends ConsumerWidget {
       body = const DashboardEmpty(text: 'Nada agendado para hoy.');
     } else {
       body = Column(
-        children: [for (final e in today.take(4)) EventRow(event: e)],
+        children: [for (final e in today.take(5)) EventRow(event: e)],
       );
     }
 
@@ -341,6 +355,137 @@ class _AgendaCard extends ConsumerWidget {
       badge: today.isEmpty ? null : '${today.length}',
       onTap: () => context.go(Routes.calendar),
       child: body,
+    );
+  }
+}
+
+/// All-day items first, then by start time.
+int _byStart(ExternalEvent a, ExternalEvent b) {
+  if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+  return a.start.compareTo(b.start);
+}
+
+/// Students: today's classes and the evaluations coming up.
+class _StudiesCard extends StatelessWidget {
+  const _StudiesCard({required this.profile, required this.now});
+
+  final UserProfile profile;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = DateTime(now.year, now.month, now.day);
+    final mode = profile.activeTempMode;
+    final offRoutine = mode == TempMode.restDay || mode == TempMode.travel;
+    final classes = [
+      for (final e in schoolCalendarItems(
+        profile,
+        DateTimeRange(start: day, end: day.add(const Duration(days: 1))),
+        respectTempMode: true,
+      ))
+        if (e.id.startsWith('zynk:class:')) e,
+    ];
+    final evaluations = profile.upcomingEvaluations(now);
+    final textTheme = Theme.of(context).textTheme;
+
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: Text(text, style: textTheme.labelLarge),
+    );
+
+    final empty = classes.isEmpty && evaluations.isEmpty;
+    return DashboardCard(
+      module: ZynkModule.tasks,
+      icon: Icons.school_outlined,
+      title: 'Estudios',
+      badge: evaluations.isEmpty ? null : '${evaluations.length}',
+      onTap: () => context.go(Routes.calendar),
+      child: empty
+          ? DashboardEmpty(
+              text: profile.studies && profile.classSchedule.isEmpty
+                  ? 'Carga tu horario de clases y tus evaluaciones para verlas aquí y en el calendario.'
+                  : offRoutine && profile.classesOn(now).isNotEmpty
+                  ? 'Hoy no hay clases en tu agenda por el modo activo, y no tienes evaluaciones próximas.'
+                  : 'Hoy no tienes clases ni evaluaciones próximas.',
+              action: profile.classSchedule.isEmpty ? 'Ir a mi perfil' : null,
+              onAction: () => context.go(Routes.profile),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (classes.isNotEmpty) ...[
+                  label('Clases de hoy'),
+                  for (final c in classes) EventRow(event: c),
+                ],
+                if (evaluations.isNotEmpty) ...[
+                  if (classes.isNotEmpty) const SizedBox(height: 8),
+                  label('Próximas evaluaciones'),
+                  for (final e in evaluations.take(4))
+                    _EvaluationRow(evaluation: e, now: now),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// One upcoming evaluation: date, title and "en 3 días".
+class _EvaluationRow extends StatelessWidget {
+  const _EvaluationRow({required this.evaluation, required this.now});
+
+  final SchoolEvaluation evaluation;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.moduleColor(ZynkModule.events);
+    final e = evaluation;
+    final when = [
+      EsDate.short(e.date),
+      if (e.time != null) EsDate.time(e.time!),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(Icons.quiz_outlined, color: colors.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  e.displayTitle,
+                  style: theme.textTheme.bodyLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  when,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: colors.container,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              countdownLabel(e.date, now),
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

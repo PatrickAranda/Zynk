@@ -306,6 +306,16 @@ class UserProfile {
       if (c.weekday == day.weekday) c,
   ]..sort(WeeklySlot.compare);
 
+  /// Evaluations from the day of [now] up to [days] days ahead, soonest first.
+  List<SchoolEvaluation> upcomingEvaluations(DateTime now, {int days = 21}) {
+    final from = DateTime(now.year, now.month, now.day);
+    final to = from.add(Duration(days: days + 1));
+    return [
+      for (final e in evaluations)
+        if (!e.date.isBefore(from) && e.date.isBefore(to)) e,
+    ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+  }
+
   List<WeeklySlot> workOn(DateTime day) => [
     for (final w in workHours)
       if (w.weekday == day.weekday) w,

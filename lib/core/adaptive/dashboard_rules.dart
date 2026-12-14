@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/profile/domain/user_profile.dart';
 
 /// Cards the "Hoy" dashboard can show.
-enum DashboardSection { agenda, tasks, supplements, training }
+enum DashboardSection { agenda, tasks, supplements, training, studies }
 
 /// Orders (and filters) the dashboard cards for [profile] at [now].
 ///
@@ -15,6 +15,10 @@ List<DashboardSection> dashboardSections(UserProfile profile, DateTime now) {
   final morning = now.hour < 11;
   final evening = now.hour >= 19;
   final focus = profile.focusPriorities;
+  final offRoutine = mode == TempMode.restDay || mode == TempMode.travel;
+  final classesToday = profile.studies && profile.classesOn(now).isNotEmpty;
+  final evaluations = profile.upcomingEvaluations(now);
+  final evaluationSoon = profile.upcomingEvaluations(now, days: 3).isNotEmpty;
 
   int boost(FocusPriority p) {
     final i = focus.indexOf(p);
@@ -39,6 +43,13 @@ List<DashboardSection> dashboardSections(UserProfile profile, DateTime now) {
     if (trainingToday)
       DashboardSection.training:
           35 + boost(FocusPriority.fitness) + (morning || evening ? 0 : 15),
+    if (profile.studies || evaluations.isNotEmpty)
+      DashboardSection.studies:
+          35 +
+          boost(FocusPriority.study) +
+          (classesToday && !offRoutine ? 15 : 0) +
+          (evaluationSoon ? 30 : 0) -
+          (offRoutine ? 20 : 0),
   };
 
   final ordered = scores.keys.toList()
