@@ -84,6 +84,7 @@ String syncTableLabel(String table) => switch (table) {
   'calendar_events' => 'Eventos',
   'supplements' => 'Suplementos',
   'supplement_logs' => 'Registro de tomas',
+  'attendance_logs' => 'Asistencia a clases y gimnasio',
   _ => table,
 };
 

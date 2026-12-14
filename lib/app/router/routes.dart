@@ -8,6 +8,7 @@ abstract final class Routes {
   static const today = '/today';
   static const tasks = '/tasks';
   static const calendar = '/calendar';
+  static const studies = '/studies';
   static const supplements = '/supplements';
   static const events = '/events';
   static const profile = '/profile';

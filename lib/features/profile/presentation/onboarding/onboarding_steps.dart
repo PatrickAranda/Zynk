@@ -183,6 +183,7 @@ class OnboardingStepView extends ConsumerWidget {
             const SectionHeader(title: 'Evaluaciones próximas'),
             EvaluationsEditor(
               evaluations: a.evaluations,
+              subjects: [for (final c in a.classSchedule) ?c.label],
               onChanged: (v) => edit((p) => p.copyWith(evaluations: v)),
             ),
           ],

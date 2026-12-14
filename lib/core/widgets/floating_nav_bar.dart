@@ -73,10 +73,12 @@ class FloatingNavBar extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     for (final (i, item) in items.indexed)
-                      _NavIcon(
-                        item: item,
-                        selected: i == selectedIndex,
-                        onTap: () => onSelected(i),
+                      Flexible(
+                        child: _NavIcon(
+                          item: item,
+                          selected: i == selectedIndex,
+                          onTap: () => onSelected(i),
+                        ),
                       ),
                     ?trailing,
                   ],
@@ -117,8 +119,11 @@ class _NavIcon extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
-            width: 52,
+            // Up to 52 wide; narrower when many destinations share a
+            // small phone.
+            width: double.infinity,
             height: 40,
+            constraints: const BoxConstraints(maxWidth: 52),
             decoration: BoxDecoration(
               color: selected ? item.indicatorColor : Colors.transparent,
               borderRadius: BorderRadius.circular(20),

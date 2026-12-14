@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/module_colors.dart';
 import 'zynk_logo.dart';
 
-/// Short launch animation over the first screen: the Zynk mark pops in with
-/// the app name, then the whole layer fades away. It continues the native
-/// splash (same background and logo), so opening the app never shows a
-/// blank screen. Plays once per app start.
+/// Short launch animation over the first screen: the Zynk tile pops in and
+/// its "Z" draws itself like a pen, ticking off three little tasks on the
+/// way; then the name shows and the whole layer fades away. It continues
+/// the native splash (same background and logo), so opening the app never
+/// shows a blank screen. Plays once per app start.
 class StartupIntro extends StatefulWidget {
   const StartupIntro({
     super.key,
@@ -24,7 +26,7 @@ class _StartupIntroState extends State<StartupIntro>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: widget.reduceMotion ? 350 : 1300),
+    duration: Duration(milliseconds: widget.reduceMotion ? 350 : 2000),
   );
   bool _done = false;
 
@@ -48,19 +50,23 @@ class _StartupIntroState extends State<StartupIntro>
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
-    // Timeline (0..1): logo in 0-0.45, name in 0.25-0.6, fade out 0.7-1.
-    final logoIn = CurvedAnimation(
-      parent: _c,
-      curve: const Interval(0, 0.45, curve: Curves.easeOutBack),
-    );
+    // Timeline (0..1): the mark draws itself in 0-0.75 (see DrawnZynkLogo),
+    // name in 0.45-0.75, fade out 0.82-1. Reduced motion: a quick fade.
+    const drawEnd = 0.8;
     final nameIn = CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.25, 0.6, curve: Curves.easeOutCubic),
+      curve: const Interval(0.45, 0.75, curve: Curves.easeOutCubic),
     );
     final layerOut = CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.7, 1, curve: Curves.easeInCubic),
+      curve: const Interval(0.82, 1, curve: Curves.easeInCubic),
     );
+    // Tasks, supplements and events: the three things Zynk ticks off.
+    const checkColors = [
+      ModuleSeeds.tasks,
+      ModuleSeeds.supplements,
+      ModuleSeeds.events,
+    ];
 
     return Stack(
       fit: StackFit.expand,
@@ -79,14 +85,14 @@ class _StartupIntroState extends State<StartupIntro>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Transform.scale(
-                          scale: 0.6 + 0.4 * logoIn.value,
-                          child: Opacity(
-                            opacity: logoIn.value.clamp(0, 1),
-                            child: const ZynkLogo(size: 96),
-                          ),
+                        DrawnZynkLogo(
+                          size: 96,
+                          progress: widget.reduceMotion
+                              ? 1
+                              : (_c.value / drawEnd).clamp(0.0, 1.0),
+                          checkColors: checkColors,
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 4),
                         Opacity(
                           opacity: nameIn.value,
                           child: Transform.translate(

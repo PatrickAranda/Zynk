@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router/routes.dart';
 import '../../../core/reminders/notification_service.dart';
 import '../../../core/reminders/reminder_scheduler.dart';
+import '../../../core/services/background_reliability.dart';
 import '../../../core/services/platform_info.dart';
 import '../../../core/widgets/entrance.dart';
 import '../../../core/widgets/toast.dart';
@@ -13,7 +14,9 @@ import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
 import 'appearance_controller.dart';
 import 'widgets/appearance_pickers.dart';
+import 'widgets/background_tile.dart';
 import 'widgets/reminder_sound_tile.dart';
+import 'widgets/routines_card.dart';
 import 'widgets/scheduled_reminders_tile.dart';
 import 'widgets/sync_status_card.dart';
 
@@ -120,6 +123,7 @@ class SettingsScreen extends ConsumerWidget {
             if (NotificationService.supported)
               ReminderSoundTile(enabled: profile.remindersEnabled),
             if (NotificationService.supported) const ScheduledRemindersTile(),
+            const BackgroundReliabilityTile(),
             if (NotificationService.supported)
               ListTile(
                 leading: const Icon(Icons.notification_add_outlined),
@@ -137,6 +141,10 @@ class SettingsScreen extends ConsumerWidget {
                     );
                     return;
                   }
+                  final background = ref.read(backgroundReliabilityProvider);
+                  if (!await background.isUnrestricted()) {
+                    await background.requestUnrestricted();
+                  }
                   await service.showTest();
                   ref.read(reminderClockProvider.notifier).tick();
                   ref.toast.success('Notificación de prueba enviada');
@@ -145,6 +153,9 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
       ),
+      const SizedBox(height: 20),
+      const SectionHeader(title: 'Rutinas diarias'),
+      const RoutinesCard(),
       const SizedBox(height: 20),
       const SectionHeader(title: 'Calendarios externos'),
       const CalendarConnectCard(),

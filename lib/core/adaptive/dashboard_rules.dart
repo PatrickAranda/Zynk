@@ -11,7 +11,7 @@ enum DashboardSection { agenda, tasks, supplements, training, studies }
 /// training days and the active temporary mode; higher scores go first.
 List<DashboardSection> dashboardSections(UserProfile profile, DateTime now) {
   final mode = profile.activeTempMode;
-  final trainingToday = profile.isTrainingDay(now) && mode != TempMode.restDay;
+  final trainingToday = profile.trainsOn(now) && mode != TempMode.restDay;
   final morning = now.hour < 11;
   final evening = now.hour >= 19;
   final focus = profile.focusPriorities;

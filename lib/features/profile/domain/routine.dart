@@ -91,6 +91,67 @@ class WeeklySlot {
   }
 }
 
+/// Kind of evaluation, guessed from its title ("Examen final" -> exam).
+enum EvaluationType {
+  exam('Examen', Icons.history_edu_outlined),
+  test('Prueba', Icons.edit_note),
+  quiz('Control', Icons.fact_check_outlined),
+  assignment('Entrega', Icons.assignment_turned_in_outlined),
+  presentation('Presentación', Icons.co_present_outlined),
+  project('Trabajo', Icons.description_outlined),
+  lab('Laboratorio', Icons.science_outlined),
+  other('Evaluación', Icons.school_outlined);
+
+  const EvaluationType(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+
+  /// Types offered as quick picks in the form.
+  static const picks = [
+    test,
+    exam,
+    quiz,
+    assignment,
+    presentation,
+    project,
+    lab,
+  ];
+
+  static EvaluationType fromTitle(String title) {
+    final words = _fold(title).split(RegExp('[^a-z0-9]+'));
+    // The first word decides ("Entrega informe final" is an assignment).
+    for (final w in words.where((w) => w.isNotEmpty)) {
+      for (final (type, stems) in _stems) {
+        if (stems.any(w.startsWith)) return type;
+      }
+    }
+    return EvaluationType.other;
+  }
+
+  static const _stems = [
+    (EvaluationType.exam, ['examen', 'final', 'parcial', 'solemne']),
+    (EvaluationType.quiz, ['control', 'quiz', 'test']),
+    (EvaluationType.test, ['prueba', 'certamen', 'evaluacion']),
+    (EvaluationType.assignment, ['entrega', 'tarea', 'informe']),
+    (
+      EvaluationType.presentation,
+      ['presentacion', 'exposicion', 'disertacion', 'defensa'],
+    ),
+    (EvaluationType.project, ['trabajo', 'proyecto', 'ensayo']),
+    (EvaluationType.lab, ['laboratorio', 'lab', 'practico', 'taller']),
+  ];
+
+  static String _fold(String s) => s
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp('[áà]'), 'a')
+      .replaceAll(RegExp('[éè]'), 'e')
+      .replaceAll(RegExp('[íì]'), 'i')
+      .replaceAll(RegExp('[óò]'), 'o')
+      .replaceAll(RegExp('[úùü]'), 'u');
+}
+
 /// A test, exam or assignment with a date.
 @immutable
 class SchoolEvaluation {
@@ -100,6 +161,8 @@ class SchoolEvaluation {
     required this.date,
     this.subject,
     this.time,
+    this.done = false,
+    this.notes,
   });
 
   final String id;
@@ -109,6 +172,14 @@ class SchoolEvaluation {
   /// Calendar date (no time zone).
   final DateTime date;
   final TimeOfDay? time;
+
+  /// Ticked off (or dismissed) from the checklist: no more reminders.
+  final bool done;
+
+  /// Topics to study, room, weighting...
+  final String? notes;
+
+  EvaluationType get type => EvaluationType.fromTitle(title);
 
   /// When it starts (09:00 when there is no time).
   DateTime get startsAt => DateTime(
@@ -122,6 +193,16 @@ class SchoolEvaluation {
   String get displayTitle =>
       subject == null || subject!.trim().isEmpty ? title : '$title · $subject';
 
+  SchoolEvaluation copyWith({bool? done}) => SchoolEvaluation(
+    id: id,
+    title: title,
+    subject: subject,
+    date: date,
+    time: time,
+    done: done ?? this.done,
+    notes: notes,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
@@ -129,6 +210,8 @@ class SchoolEvaluation {
     'date':
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
     if (time != null) 'time': writeTime(time!),
+    if (done) 'done': true,
+    if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
   };
 
   static SchoolEvaluation? fromJson(Object? v) {
@@ -143,7 +226,29 @@ class SchoolEvaluation {
       subject: v['subject'] as String?,
       date: DateTime(date.year, date.month, date.day),
       time: readTime(v['time']),
+      done: v['done'] == true,
+      notes: v['notes'] as String?,
     );
+  }
+}
+
+/// Weekly routines that can be paused from Settings without deleting them.
+enum RoutineKind {
+  classes('classes', 'Clases', Icons.school_outlined),
+  training('training', 'Gimnasio / entrenamiento', Icons.fitness_center),
+  work('work', 'Trabajo', Icons.work_outline);
+
+  const RoutineKind(this.dbValue, this.label, this.icon);
+
+  final String dbValue;
+  final String label;
+  final IconData icon;
+
+  static RoutineKind? fromDb(Object? v) {
+    for (final k in values) {
+      if (k.dbValue == v) return k;
+    }
+    return null;
   }
 }
 

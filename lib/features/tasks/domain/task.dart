@@ -98,6 +98,7 @@ class Task implements SyncRecord {
     this.remind = true,
     this.alarm = false,
     this.look = const ItemLook(),
+    this.paused = false,
   });
 
   @override
@@ -123,6 +124,9 @@ class Task implements SyncRecord {
   final bool alarm;
   final ItemLook look;
 
+  /// Recurring task paused from Settings: off the list until resumed.
+  final bool paused;
+
   bool get isRecurring => recurrence != null;
 
   /// Whether the task is done for [day] (recurring tasks reset each day).
@@ -137,6 +141,7 @@ class Task implements SyncRecord {
   bool isDueOn(DateTime day) {
     final r = recurrence;
     if (r != null) {
+      if (paused) return false;
       final start = due;
       if (start != null &&
           DateTime(
@@ -182,6 +187,7 @@ class Task implements SyncRecord {
     bool? remind,
     bool? alarm,
     ItemLook? look,
+    bool? paused,
   }) => Task(
     id: id,
     title: title ?? this.title,
@@ -196,6 +202,7 @@ class Task implements SyncRecord {
     remind: remind ?? this.remind,
     alarm: alarm ?? this.alarm,
     look: look ?? this.look,
+    paused: paused ?? this.paused,
   );
 
   @override
@@ -220,6 +227,7 @@ class Task implements SyncRecord {
       'completed_at': completedAt?.toUtc().toIso8601String(),
       'remind': remind,
       'alarm': alarm,
+      'paused': paused,
       ...look.toRow(),
     };
   }
@@ -245,6 +253,7 @@ class Task implements SyncRecord {
       remind: row['remind'] != false,
       alarm: row['alarm'] == true,
       look: ItemLook.fromRow(row),
+      paused: row['paused'] == true,
     );
   }
 }

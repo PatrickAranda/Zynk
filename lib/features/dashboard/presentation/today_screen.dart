@@ -10,7 +10,6 @@ import '../../../app/theme/module_colors.dart';
 import '../../../core/adaptive/dashboard_rules.dart';
 import '../../../core/agenda/agenda_providers.dart';
 import '../../../core/agenda/daily_agenda.dart';
-import '../../../core/attachments/item_style.dart';
 import '../../../core/widgets/adaptive_form.dart';
 import '../../../core/widgets/toast.dart';
 import '../../../core/utils/date_format.dart';
@@ -25,9 +24,14 @@ import '../../events/presentation/events_screen.dart';
 import '../../profile/domain/routine.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_controller.dart';
+import '../../profile/presentation/widgets/routine_editors.dart'
+    show EvaluationTypeBadge;
 import '../../profile/presentation/widgets/temp_mode_selector.dart';
 import '../../supplements/presentation/supplement_form.dart';
 import '../../tasks/presentation/task_form.dart';
+import '../../settings/presentation/widgets/background_tile.dart';
+import 'widgets/agenda_rows.dart';
+import 'widgets/weather_badge.dart';
 import 'widgets/dashboard_card.dart';
 
 /// "Hoy": adaptive summary of the day, ordered by the user's profile.
@@ -141,6 +145,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   const SizedBox(height: 16),
                   Entrance(index: 3, child: _QuickAdd(now: _now)),
                   const SizedBox(height: 16),
+                  if (profile.remindersEnabled)
+                    const BackgroundReliabilityTile(asBanner: true),
                   Entrance(index: 4, child: _ChecklistCard(now: _now)),
                   const SizedBox(height: 16),
                   _CardGrid(columns: wide ? 2 : 1, children: cards),
@@ -200,7 +206,7 @@ class _DayHero extends StatelessWidget {
       TempMode.restDay => (Icons.weekend_outlined, 'Día de descanso'),
       TempMode.focus => (Icons.center_focus_strong, 'Modo enfoque activo'),
       TempMode.travel => (Icons.luggage_outlined, 'Estás de viaje'),
-      null when profile.isTrainingDay(now) => (
+      null when profile.trainsOn(now) => (
         Icons.fitness_center,
         'Hoy toca entrenar',
       ),
@@ -273,6 +279,8 @@ class _DayHero extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              WeatherBadge(color: onHero),
             ],
           ),
           const SizedBox(height: 18),
@@ -399,7 +407,7 @@ class _StudiesCard extends StatelessWidget {
       icon: Icons.school_outlined,
       title: 'Estudios',
       badge: evaluations.isEmpty ? null : '${evaluations.length}',
-      onTap: () => context.go(Routes.calendar),
+      onTap: () => context.go(Routes.studies),
       child: empty
           ? DashboardEmpty(
               text: profile.studies && profile.classSchedule.isEmpty
@@ -407,8 +415,8 @@ class _StudiesCard extends StatelessWidget {
                   : offRoutine && profile.classesOn(now).isNotEmpty
                   ? 'Hoy no hay clases en tu agenda por el modo activo, y no tienes evaluaciones próximas.'
                   : 'Hoy no tienes clases ni evaluaciones próximas.',
-              action: profile.classSchedule.isEmpty ? 'Ir a mi perfil' : null,
-              onAction: () => context.go(Routes.profile),
+              action: profile.classSchedule.isEmpty ? 'Cargar horario' : null,
+              onAction: () => context.go(Routes.studies),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,7 +457,7 @@ class _EvaluationRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Icon(Icons.quiz_outlined, color: colors.accent),
+          EvaluationTypeBadge(type: e.type, size: 34),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -655,79 +663,10 @@ class _ChecklistCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
+                const StreakChips(),
                 for (final e in agenda) AgendaCheckRow(entry: e),
               ],
             ),
-    );
-  }
-}
-
-/// One agenda line with a checkbox for tasks and doses.
-class AgendaCheckRow extends ConsumerWidget {
-  const AgendaCheckRow({super.key, required this.entry});
-
-  final AgendaEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final e = entry;
-    final module = switch (e.kind) {
-      AgendaKind.task => ZynkModule.tasks,
-      AgendaKind.supplement => ZynkModule.supplements,
-      AgendaKind.event || AgendaKind.evaluation => ZynkModule.events,
-      _ => ZynkModule.today,
-    };
-    final color = context.moduleColor(module).accent;
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      onTap: e.checkable
-          ? () => ref.read(agendaActionsProvider).setDone(e, !e.done)
-          : switch (e.kind) {
-              AgendaKind.event => () => showAdaptiveForm<void>(
-                context,
-                builder: (_) => EventDetail(eventId: e.event!.id),
-              ),
-              _ => null,
-            },
-      leading: e.checkable
-          ? Checkbox(
-              value: e.done,
-              shape: const CircleBorder(),
-              activeColor: color,
-              onChanged: (v) =>
-                  ref.read(agendaActionsProvider).setDone(e, v ?? false),
-            )
-          : Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: ItemBadge(
-                look: e.look,
-                fallbackIcon: agendaIcon(e.kind),
-                fallbackColor: color,
-                size: 32,
-                done: e.done,
-              ),
-            ),
-      title: Text(
-        e.title,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          decoration: e.done && e.checkable ? TextDecoration.lineThrough : null,
-          color: e.done ? theme.colorScheme.onSurfaceVariant : null,
-        ),
-      ),
-      subtitle: e.subtitle == null || e.subtitle!.isEmpty
-          ? null
-          : Text(
-              e.subtitle!,
-              style: TextStyle(
-                color: e.overdue ? theme.colorScheme.error : null,
-              ),
-            ),
-      trailing: Text(
-        e.time == null ? '' : EsDate.clock(e.time!),
-        style: theme.textTheme.labelLarge?.copyWith(color: color),
-      ),
     );
   }
 }

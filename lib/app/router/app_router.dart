@@ -19,12 +19,16 @@ import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/widgets/profile_avatar_button.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/studies/presentation/studies_screen.dart';
 import '../../features/supplements/presentation/supplements_screen.dart';
 import '../../features/tasks/presentation/tasks_screen.dart';
 import '../theme/module_colors.dart';
 import 'routes.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Index of the Estudios branch (hidden for users who don't study).
+const _studiesBranch = 3;
 
 const _destinations = [
   ShellDestination(
@@ -44,6 +48,12 @@ const _destinations = [
     icon: Icons.calendar_month_outlined,
     selectedIcon: Icons.calendar_month,
     module: ZynkModule.calendar,
+  ),
+  ShellDestination(
+    label: 'Estudios',
+    icon: Icons.school_outlined,
+    selectedIcon: Icons.school,
+    module: ZynkModule.tasks,
   ),
   ShellDestination(
     label: 'Suplementos',
@@ -117,15 +127,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => AdaptiveShell(
-          navigationShell: shell,
-          destinations: _destinations,
-          trailing: const ProfileAvatarButton(),
+        builder: (context, state, shell) => Consumer(
+          builder: (context, ref, _) => AdaptiveShell(
+            navigationShell: shell,
+            destinations: _destinations,
+            trailing: const ProfileAvatarButton(),
+            hidden:
+                ref.watch(
+                  profileControllerProvider.select((s) => s.profile.studies),
+                )
+                ? const {}
+                : const {_studiesBranch},
+          ),
         ),
         branches: [
           _branch(Routes.today, const TodayScreen()),
           _branch(Routes.tasks, const TasksScreen()),
           _branch(Routes.calendar, const CalendarScreen()),
+          _branch(Routes.studies, const StudiesScreen()),
           _branch(Routes.supplements, const SupplementsScreen()),
           _branch(Routes.events, const EventsScreen()),
         ],

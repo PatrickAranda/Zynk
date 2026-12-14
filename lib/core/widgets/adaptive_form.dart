@@ -94,6 +94,8 @@ class FormScaffold extends StatelessWidget {
             ),
             Expanded(
               child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 children: [
                   for (final (i, w) in children.indexed)
@@ -102,13 +104,7 @@ class FormScaffold extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                12 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
+            _KeyboardPadding(
               child: FilledButton.icon(
                 onPressed: saving ? null : onSave,
                 icon: saving
@@ -125,6 +121,26 @@ class FormScaffold extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pads the save bar above the keyboard. Kept as its own small widget so
+/// only it rebuilds on each frame of the keyboard animation, not the whole
+/// form (that made typing feel slow on Android).
+class _KeyboardPadding extends StatelessWidget {
+  const _KeyboardPadding({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      12,
+      20,
+      12 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: child,
+  );
 }
 
 /// Small label above a group of fields.

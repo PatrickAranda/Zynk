@@ -295,7 +295,13 @@ class NotificationService {
           id: r.id,
           scheduledDate: when,
           notificationDetails: _details(r),
-          androidScheduleMode: mode,
+          // Alarm-style reminders use the system alarm clock: exempt from
+          // Doze and from the "one exact alarm every ~9 min" limit that hit
+          // reminders once the phone was unplugged (no longer charging).
+          androidScheduleMode:
+              r.alarm && mode == AndroidScheduleMode.exactAllowWhileIdle
+              ? AndroidScheduleMode.alarmClock
+              : mode,
           title: r.title,
           body: r.lines.isEmpty || !Platform.isWindows
               ? r.body
@@ -537,7 +543,11 @@ class NotificationService {
       id: reminder.id,
       scheduledDate: tz.TZDateTime.from(reminder.at, tz.local),
       notificationDetails: _details(reminder),
-      androidScheduleMode: await _scheduleMode(),
+      androidScheduleMode: switch (await _scheduleMode()) {
+        AndroidScheduleMode.exactAllowWhileIdle when reminder.alarm =>
+          AndroidScheduleMode.alarmClock,
+        final m => m,
+      },
       title: reminder.title,
       body: reminder.body,
       payload: _payload(reminder),
