@@ -87,16 +87,54 @@ class SupplementsScreen extends ConsumerWidget {
                 Entrance(
                   child: _TodayDoses(doses: doses, rate: rate),
                 ),
-                const SizedBox(height: 8),
-                const SectionHeader(title: 'Tus suplementos y medicamentos'),
-                for (final (i, s) in supplements.indexed)
-                  Entrance(
-                    index: 1 + i,
-                    child: _SupplementTile(supplement: s, profile: profile),
-                  ),
+                for (final (title, items) in _groups(supplements, now))
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SectionHeader(title: '$title (${items.length})'),
+                    for (final (i, s) in items.indexed)
+                      Entrance(
+                        index: 1 + i,
+                        child: _SupplementTile(
+                          supplement: s,
+                          profile: profile,
+                          now: now,
+                        ),
+                      ),
+                  ],
               ],
             ),
     );
+  }
+
+  /// Active supplements, active medication, then paused or finished ones.
+  static List<(String, List<Supplement>)> _groups(
+    List<Supplement> all,
+    DateTime now,
+  ) {
+    bool off(Supplement s) => s.archived || s.endedBy(now);
+    return [
+      (
+        'Suplementos',
+        [
+          for (final s in all)
+            if (!off(s) && s.kind == SupplementKind.supplement) s,
+        ],
+      ),
+      (
+        'Medicamentos',
+        [
+          for (final s in all)
+            if (!off(s) && s.kind == SupplementKind.medication) s,
+        ],
+      ),
+      (
+        'En pausa o terminados',
+        [
+          for (final s in all)
+            if (off(s)) s,
+        ],
+      ),
+    ];
   }
 
   Future<void> _add(BuildContext context) async {
@@ -175,105 +213,235 @@ class _TodayDoses extends ConsumerWidget {
                   color: colors.accent,
                 ),
               ),
-              const SizedBox(height: 8),
-              for (final d in doses)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: d.done,
-                  activeColor: colors.accent,
-                  title: Text(d.title),
-                  subtitle: Text('${d.timeLabel} · ${d.subtitle ?? ''}'),
-                  secondary: ItemBadge(
-                    look: d.look,
-                    fallbackIcon: d.supplement!.kind.icon,
-                    fallbackColor: colors.accent,
-                    size: 36,
-                    done: d.done,
+              for (final (period, items) in _byPeriod(doses))
+                if (items.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 2),
+                    child: Text(
+                      period,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onContainer.withValues(alpha: 0.8),
+                      ),
+                    ),
                   ),
-                  onChanged: (v) =>
-                      ref.read(agendaActionsProvider).setDone(d, v ?? false),
-                ),
+                  for (final d in items) _doseRow(context, ref, d, colors),
+                ],
             ],
           ],
         ),
       ),
     );
   }
+
+  static List<(String, List<AgendaEntry>)> _byPeriod(List<AgendaEntry> doses) {
+    int hour(AgendaEntry d) => (d.doseAt ?? d.time)?.hour ?? 0;
+    return [
+      (
+        'Mañana',
+        [
+          for (final d in doses)
+            if (hour(d) < 12) d,
+        ],
+      ),
+      (
+        'Tarde',
+        [
+          for (final d in doses)
+            if (hour(d) >= 12 && hour(d) < 19) d,
+        ],
+      ),
+      (
+        'Noche',
+        [
+          for (final d in doses)
+            if (hour(d) >= 19) d,
+        ],
+      ),
+    ];
+  }
+
+  Widget _doseRow(
+    BuildContext context,
+    WidgetRef ref,
+    AgendaEntry d,
+    ModuleColor colors,
+  ) => CheckboxListTile(
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    value: d.done,
+    activeColor: colors.accent,
+    title: Text(d.title),
+    subtitle: Text('${d.timeLabel} · ${d.subtitle ?? ''}'),
+    secondary: ItemBadge(
+      look: d.look,
+      fallbackIcon: d.supplement!.kind.icon,
+      fallbackColor: colors.accent,
+      size: 36,
+      done: d.done,
+    ),
+    onChanged: (v) => ref.read(agendaActionsProvider).setDone(d, v ?? false),
+  );
 }
 
 class _SupplementTile extends ConsumerWidget {
-  const _SupplementTile({required this.supplement, required this.profile});
+  const _SupplementTile({
+    required this.supplement,
+    required this.profile,
+    required this.now,
+  });
 
   final Supplement supplement;
   final UserProfile profile;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = supplement;
     final colors = context.moduleColor(ZynkModule.supplements);
     final theme = Theme.of(context);
-    final schedule = [
-      s.doseLabel,
-      if (s.moment != null)
-        s.moment!.label
-      else
-        s.timesFor(profile).map(EsDate.time).join(', '),
-      s.rule == ScheduleRule.weekdays
-          ? s.activeDays.map((d) => EsDate.weekdayShort[d - 1]).join(' ')
-          : s.rule.label,
-    ].join(' · ');
+    final ended = s.endedBy(now);
+    final off = s.archived || ended;
+    final when = s.moment != null
+        ? '${s.moment!.label} · ${EsDate.time(s.moment!.timeFor(profile))}'
+        : s.timesFor(profile).map(EsDate.time).join(', ');
+    final days = s.rule == ScheduleRule.weekdays
+        ? s.activeDays.map((d) => EsDate.weekdayShort[d - 1]).join(' ')
+        : s.rule.label;
+    final daysLeft = s.stockDaysLeft(profile);
+    final end = s.endsOn;
+
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
         onTap: () => showSupplementForm(context, supplement: s),
-        leading: ItemBadge(
-          look: s.look,
-          fallbackIcon: s.kind.icon,
-          fallbackColor: colors.accent,
-          done: s.archived,
-        ),
-        title: Text(s.name),
-        subtitle: Text(
-          [
-            if (s.kind == SupplementKind.medication) 'Medicamento',
-            schedule,
-            if (s.stock != null)
-              'Quedan ${s.stock! == s.stock!.roundToDouble() ? s.stock!.toInt() : s.stock}',
-          ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Opciones',
-          onSelected: (v) async {
-            final controller = ref.read(supplementsProvider.notifier);
-            switch (v) {
-              case 'pause':
-                await controller.put(s.copyWith(archived: !s.archived));
-                ref.toast.info(
-                  s.archived ? '${s.name} reactivado' : '${s.name} en pausa',
-                );
-              case 'restock':
-                if (!context.mounted) return;
-                final amount = await _askRestock(context);
-                if (amount == null) return;
-                await controller.put(
-                  s.copyWith(stock: (s.stock ?? 0) + amount),
-                );
-                ref.toast.success('Stock actualizado');
-            }
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              value: 'pause',
-              child: Text(s.archived ? 'Reactivar' : 'Pausar'),
-            ),
-            const PopupMenuItem(value: 'restock', child: Text('Reponer stock')),
-          ],
-          child: s.lowStock
-              ? Icon(Icons.warning_amber, color: theme.colorScheme.error)
-              : const Icon(Icons.more_vert),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ItemBadge(
+                look: s.look,
+                fallbackIcon: s.kind == SupplementKind.medication
+                    ? s.kind.icon
+                    : s.format.icon,
+                fallbackColor: colors.accent,
+                done: off,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            s.name,
+                            style: theme.textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (s.archived) ...[
+                          const SizedBox(width: 8),
+                          const _Tag(text: 'En pausa'),
+                        ] else if (ended) ...[
+                          const SizedBox(width: 8),
+                          const _Tag(text: 'Terminado'),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      s.doseLabel,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        _Info(icon: Icons.schedule, text: when),
+                        _Info(icon: Icons.event_repeat, text: days),
+                        if (end != null && !ended)
+                          _Info(
+                            icon: Icons.flag_outlined,
+                            text: 'Hasta el ${EsDate.short(end)}',
+                          ),
+                      ],
+                    ),
+                    if (s.stock != null) ...[
+                      const SizedBox(height: 8),
+                      _StockBar(
+                        supplement: s,
+                        daysLeft: daysLeft,
+                        color: s.lowStock
+                            ? theme.colorScheme.error
+                            : colors.accent,
+                      ),
+                    ],
+                    if (s.notes != null && s.notes!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        s.notes!.trim(),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Opciones',
+                onSelected: (v) async {
+                  final controller = ref.read(supplementsProvider.notifier);
+                  switch (v) {
+                    case 'pause':
+                      await controller.put(s.copyWith(archived: !s.archived));
+                      ref.toast.info(
+                        s.archived
+                            ? '${s.name} reactivado'
+                            : '${s.name} en pausa',
+                      );
+                    case 'restock':
+                      if (!context.mounted) return;
+                      final amount = await _askRestock(context);
+                      if (amount == null) return;
+                      await controller.put(
+                        s.copyWith(stock: (s.stock ?? 0) + amount),
+                      );
+                      ref.toast.success('Stock actualizado');
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'pause',
+                    child: Text(s.archived ? 'Reactivar' : 'Pausar'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'restock',
+                    child: Text('Reponer stock'),
+                  ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: s.lowStock
+                      ? Icon(
+                          Icons.warning_amber,
+                          color: theme.colorScheme.error,
+                        )
+                      : const Icon(Icons.more_vert),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -306,5 +474,98 @@ class _SupplementTile extends ConsumerWidget {
         ],
       ),
     ).whenComplete(controller.dispose);
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text, style: theme.textTheme.labelSmall),
+    );
+  }
+}
+
+class _Info extends StatelessWidget {
+  const _Info({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 4),
+        Text(text, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+      ],
+    );
+  }
+}
+
+/// Remaining stock with an estimate of how many days it lasts.
+class _StockBar extends StatelessWidget {
+  const _StockBar({
+    required this.supplement,
+    required this.daysLeft,
+    required this.color,
+  });
+
+  final Supplement supplement;
+  final int? daysLeft;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = supplement;
+    final stock = s.stock!;
+    // Full bar = 30 days of doses (or 30 units when it can't be estimated).
+    final fill = daysLeft == null
+        ? (stock / 30).clamp(0.0, 1.0)
+        : (daysLeft! / 30).clamp(0.0, 1.0);
+    final unit = s.unit?.trim().isNotEmpty == true
+        ? s.unit!.trim()
+        : s.format.defaultUnit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fill.toDouble(),
+            minHeight: 5,
+            color: color,
+            backgroundColor: color.withValues(alpha: 0.15),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          [
+            'Quedan ${Supplement.formatAmount(stock)} $unit',
+            if (daysLeft != null)
+              '~$daysLeft ${daysLeft == 1 ? 'día' : 'días'}',
+            if (s.lowStock) 'reponer pronto',
+          ].join(' · '),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: s.lowStock ? color : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
   }
 }

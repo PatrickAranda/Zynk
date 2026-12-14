@@ -23,19 +23,28 @@ enum SupplementKind {
 
 /// Physical format (`format` column).
 enum DoseFormat {
-  capsule('Cápsula', 'cáps.'),
-  tablet('Comprimido', 'comp.'),
-  powder('Polvo', 'g'),
-  liquid('Líquido', 'ml'),
-  drops('Gotas', 'gotas'),
-  gummy('Gomita', 'u.'),
-  injection('Inyección', 'ml'),
-  other('Otro', 'u.');
+  capsule('Cápsula', 'cáps.', Icons.medication_outlined, ['cáps.']),
+  tablet('Comprimido', 'comp.', Icons.adjust, ['comp.']),
+  powder('Polvo', 'g', Icons.grain, ['g', 'scoop', 'mg', 'cdta.']),
+  liquid('Líquido', 'ml', Icons.local_drink_outlined, ['ml', 'cda.', 'cdta.']),
+  drops('Gotas', 'gotas', Icons.water_drop_outlined, ['gotas']),
+  gummy('Gomita', 'u.', Icons.bubble_chart_outlined, ['u.']),
+  injection('Inyección', 'ml', Icons.vaccines_outlined, ['ml', 'UI', 'mg']),
+  other('Otro', 'u.', Icons.category_outlined, ['u.', 'mg', 'g', 'ml']);
 
-  const DoseFormat(this.label, this.defaultUnit);
+  const DoseFormat(this.label, this.defaultUnit, this.icon, this.units);
 
   final String label;
   final String defaultUnit;
+  final IconData icon;
+
+  /// Units offered as quick picks for this format.
+  final List<String> units;
+
+  /// Whether the dose is counted in whole units (capsules, tablets...), so
+  /// the strength of one unit ("500 mg") is worth asking for.
+  bool get countsUnits =>
+      this == capsule || this == tablet || this == gummy || this == other;
 
   static DoseFormat fromDb(Object? v) =>
       values.firstWhere((f) => f.name == v, orElse: () => DoseFormat.capsule);
@@ -124,6 +133,8 @@ class Supplement implements SyncRecord {
     this.look = const ItemLook(),
     this.archived = false,
     this.alarm = false,
+    this.strength,
+    this.endsOn,
   });
 
   @override
@@ -149,16 +160,65 @@ class Supplement implements SyncRecord {
   /// Ring like an alarm instead of a plain notification.
   final bool alarm;
 
+  /// Content of one unit or scoop ("15 g", "500 mg"), shown next to the dose.
+  final String? strength;
+
+  /// Last day of a treatment (medication), inclusive.
+  final DateTime? endsOn;
+
+  /// "2 cáps. (500 mg)", "1 scoop (15 g)", "10 gotas".
   String get doseLabel {
     final a = amount;
-    if (a == null) return format.label;
-    final n = a == a.roundToDouble() ? a.toInt().toString() : '$a';
-    return '$n ${unit ?? format.defaultUnit}';
+    final u = unit?.trim() ?? '';
+    final str = strength?.trim() ?? '';
+    final String base;
+    if (a == null) {
+      base = u.isEmpty ? format.label : u;
+    } else {
+      final n = formatAmount(a);
+      // Older entries typed the content in the unit ("1" + "15g").
+      base = RegExp(r'^\d').hasMatch(u)
+          ? '$n × $u'
+          : '$n ${u.isEmpty ? format.defaultUnit : u}';
+    }
+    return str.isEmpty ? base : '$base ($str)';
+  }
+
+  static String formatAmount(double a) => a == a.roundToDouble()
+      ? a.toInt().toString()
+      : a.toString().replaceAll('.', ',');
+
+  /// Whether a treatment has ended by [day].
+  bool endedBy(DateTime day) {
+    final end = endsOn;
+    return end != null &&
+        DateTime(
+          day.year,
+          day.month,
+          day.day,
+        ).isAfter(DateTime(end.year, end.month, end.day));
+  }
+
+  /// Rough number of days the stock lasts for [p], or null without stock.
+  int? stockDaysLeft(UserProfile p) {
+    final s = stock;
+    if (s == null) return null;
+    final perDay =
+        (amount ?? 1) *
+        timesFor(p).length *
+        switch (rule) {
+          ScheduleRule.daily => 1.0,
+          ScheduleRule.weekdays => activeDays.length / 7,
+          ScheduleRule.trainingOnly => p.trainingDays.length / 7,
+          ScheduleRule.restOnly => (7 - p.trainingDays.length) / 7,
+        };
+    if (perDay <= 0) return null;
+    return (s / perDay).floor();
   }
 
   /// Whether a dose is due on [day] for [p].
   bool activeOn(DateTime day, UserProfile p) {
-    if (archived) return false;
+    if (archived || endedBy(day)) return false;
     final training =
         p.isTrainingDay(day) && p.activeTempMode != TempMode.restDay;
     return switch (rule) {
@@ -207,6 +267,9 @@ class Supplement implements SyncRecord {
     ItemLook? look,
     bool? archived,
     bool? alarm,
+    String? strength,
+    DateTime? endsOn,
+    bool clearEndsOn = false,
   }) => Supplement(
     id: id,
     name: name ?? this.name,
@@ -223,6 +286,8 @@ class Supplement implements SyncRecord {
     look: look ?? this.look,
     archived: archived ?? this.archived,
     alarm: alarm ?? this.alarm,
+    strength: strength ?? this.strength,
+    endsOn: clearEndsOn ? null : endsOn ?? this.endsOn,
   );
 
   @override
@@ -242,6 +307,8 @@ class Supplement implements SyncRecord {
     'notes': notes,
     'archived': archived,
     'alarm': alarm,
+    'strength': strength,
+    'ends_on': endsOn == null ? null : writeDateOnly(endsOn!),
     ...look.toRow(),
   };
 
@@ -271,6 +338,8 @@ class Supplement implements SyncRecord {
       look: ItemLook.fromRow(row),
       archived: row['archived'] == true,
       alarm: row['alarm'] == true,
+      strength: row['strength'] as String?,
+      endsOn: readDateOnly(row['ends_on']),
     );
   }
 }
