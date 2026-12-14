@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../app/theme/module_colors.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../../core/utils/ids.dart';
 import '../../../../core/widgets/adaptive_form.dart';
@@ -399,18 +400,16 @@ class WeeklySlotsEditor extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, {int? index}) async {
     final current = index == null ? null : slots[index];
-    final result = await showAdaptiveForm<List<WeeklySlot>>(
+    final result = await showSlotForm(
       context,
-      builder: (_) => _SlotForm(
-        initial: current,
-        labelHint: labelHint,
-        defaultPlace: [
-          for (final s in slots)
-            if (s.place != null) s.place!,
-        ].lastOrNull,
-        defaultStart: defaultStart,
-        defaultEnd: defaultEnd,
-      ),
+      initial: current,
+      labelHint: labelHint,
+      defaultPlace: [
+        for (final s in slots)
+          if (s.place != null) s.place!,
+      ].lastOrNull,
+      defaultStart: defaultStart,
+      defaultEnd: defaultEnd,
     );
     if (result == null) return;
     final next = [...slots];
@@ -461,6 +460,26 @@ class WeeklySlotsEditor extends StatelessWidget {
     );
   }
 }
+
+/// Opens the form for a class ([labelHint] set) or a work slot. Returns one
+/// slot per chosen day, or null when cancelled.
+Future<List<WeeklySlot>?> showSlotForm(
+  BuildContext context, {
+  WeeklySlot? initial,
+  String? labelHint,
+  GymPlace? defaultPlace,
+  TimeOfDay defaultStart = const TimeOfDay(hour: 9, minute: 0),
+  TimeOfDay defaultEnd = const TimeOfDay(hour: 18, minute: 0),
+}) => showAdaptiveForm<List<WeeklySlot>>(
+  context,
+  builder: (_) => _SlotForm(
+    initial: initial,
+    labelHint: labelHint,
+    defaultPlace: defaultPlace,
+    defaultStart: defaultStart,
+    defaultEnd: defaultEnd,
+  ),
+);
 
 class _SlotForm extends StatefulWidget {
   const _SlotForm({
@@ -639,21 +658,38 @@ class _PlaceField extends StatelessWidget {
 
 // --- Evaluations ---------------------------------------------------------------
 
+/// Opens the add / edit form for an evaluation.
+Future<SchoolEvaluation?> showEvaluationForm(
+  BuildContext context, {
+  SchoolEvaluation? initial,
+  String? subject,
+  List<String> subjects = const [],
+}) => showAdaptiveForm<SchoolEvaluation>(
+  context,
+  builder: (_) =>
+      _EvaluationForm(initial: initial, subject: subject, subjects: subjects),
+);
+
 /// Upcoming tests and assignments with date and optional time.
 class EvaluationsEditor extends StatelessWidget {
   const EvaluationsEditor({
     super.key,
     required this.evaluations,
     required this.onChanged,
+    this.subjects = const [],
   });
 
   final List<SchoolEvaluation> evaluations;
   final ValueChanged<List<SchoolEvaluation>> onChanged;
 
+  /// Subjects of the class schedule, offered as quick picks.
+  final List<String> subjects;
+
   Future<void> _edit(BuildContext context, {SchoolEvaluation? current}) async {
-    final result = await showAdaptiveForm<SchoolEvaluation>(
+    final result = await showEvaluationForm(
       context,
-      builder: (_) => _EvaluationForm(initial: current),
+      initial: current,
+      subjects: subjects,
     );
     if (result == null) return;
     onChanged(
@@ -680,7 +716,7 @@ class EvaluationsEditor extends StatelessWidget {
           Card(
             margin: const EdgeInsets.symmetric(vertical: 3),
             child: ListTile(
-              leading: const Icon(Icons.quiz_outlined),
+              leading: EvaluationTypeBadge(type: e.type, done: e.done),
               title: Text(e.displayTitle),
               subtitle: Text(
                 '${EsDate.relativeDay(e.date, now)}${e.time == null ? '' : ' · ${EsDate.time(e.time!)}'}',
@@ -710,10 +746,53 @@ class EvaluationsEditor extends StatelessWidget {
   }
 }
 
+/// Rounded tile with the icon of an evaluation type (exam, presentation...).
+class EvaluationTypeBadge extends StatelessWidget {
+  const EvaluationTypeBadge({
+    super.key,
+    required this.type,
+    this.size = 40,
+    this.done = false,
+    this.color,
+  });
+
+  final EvaluationType type;
+  final double size;
+  final bool done;
+
+  /// Accent; defaults to the events (amber / coral) module colour.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.moduleColor(ZynkModule.events).accent;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: done ? 0.45 : 1,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: Icon(
+          done ? Icons.task_alt : type.icon,
+          color: c,
+          size: size * 0.55,
+        ),
+      ),
+    );
+  }
+}
+
 class _EvaluationForm extends ConsumerStatefulWidget {
-  const _EvaluationForm({this.initial});
+  const _EvaluationForm({this.initial, this.subject, this.subjects = const []});
 
   final SchoolEvaluation? initial;
+  final String? subject;
+  final List<String> subjects;
 
   @override
   ConsumerState<_EvaluationForm> createState() => _EvaluationFormState();
@@ -721,16 +800,21 @@ class _EvaluationForm extends ConsumerStatefulWidget {
 
 class _EvaluationFormState extends ConsumerState<_EvaluationForm> {
   late final _title = TextEditingController(
-    text: widget.initial?.title ?? 'Prueba',
+    text: widget.initial?.title ?? EvaluationType.test.label,
   );
-  late final _subject = TextEditingController(text: widget.initial?.subject);
+  late final _subject = TextEditingController(
+    text: widget.initial?.subject ?? widget.subject,
+  );
+  late final _notes = TextEditingController(text: widget.initial?.notes);
   late DateTime? _date = widget.initial?.date;
   late TimeOfDay? _time = widget.initial?.time;
+  late bool _done = widget.initial?.done ?? false;
 
   @override
   void dispose() {
     _title.dispose();
     _subject.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
@@ -748,32 +832,35 @@ class _EvaluationFormState extends ConsumerState<_EvaluationForm> {
         subject: _subject.text.trim().isEmpty ? null : _subject.text.trim(),
         date: DateTime(date.year, date.month, date.day),
         time: _time,
+        done: _done,
+        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final type = EvaluationType.fromTitle(_title.text);
+    final subjects = {
+      for (final s in widget.subjects)
+        if (s.trim().isNotEmpty) s.trim(),
+    }.toList()..sort();
     return FormScaffold(
       title: widget.initial == null ? 'Nueva evaluación' : 'Editar evaluación',
       onSave: _save,
       children: [
+        const FieldLabel('Tipo'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final t in const [
-              'Prueba',
-              'Examen',
-              'Control',
-              'Entrega',
-              'Presentación',
-              'Trabajo',
-            ])
+            for (final t in EvaluationType.picks)
               ChoiceChip(
-                label: Text(t),
-                selected: _title.text == t,
-                onSelected: (_) => setState(() => _title.text = t),
+                avatar: Icon(t.icon, size: 18),
+                label: Text(t.label),
+                showCheckmark: false,
+                selected: type == t,
+                onSelected: (_) => setState(() => _title.text = t.label),
               ),
           ],
         ),
@@ -781,7 +868,11 @@ class _EvaluationFormState extends ConsumerState<_EvaluationForm> {
         TextField(
           controller: _title,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Tipo / título'),
+          decoration: InputDecoration(
+            labelText: 'Nombre',
+            hintText: 'Ej.: Examen final, Entrega informe 2',
+            prefixIcon: Icon(type.icon),
+          ),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
@@ -792,7 +883,23 @@ class _EvaluationFormState extends ConsumerState<_EvaluationForm> {
             labelText: 'Asignatura',
             prefixIcon: Icon(Icons.menu_book_outlined),
           ),
+          onChanged: (_) => setState(() {}),
         ),
+        if (subjects.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final s in subjects)
+                ChoiceChip(
+                  label: Text(s),
+                  selected: _subject.text.trim() == s,
+                  onSelected: (_) => setState(() => _subject.text = s),
+                ),
+            ],
+          ),
+        ],
         const FieldLabel('Fecha y hora'),
         Wrap(
           spacing: 8,
@@ -814,6 +921,25 @@ class _EvaluationFormState extends ConsumerState<_EvaluationForm> {
           'Te avisamos la noche anterior y el mismo día.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        const FieldLabel('Notas'),
+        TextField(
+          controller: _notes,
+          minLines: 1,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Contenidos, sala, ponderación...',
+            prefixIcon: Icon(Icons.sticky_note_2_outlined),
+          ),
+        ),
+        if (widget.initial != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Lista / descartada'),
+            subtitle: const Text('Ya no aparece en tus avisos'),
+            value: _done,
+            onChanged: (v) => setState(() => _done = v),
+          ),
       ],
     );
   }

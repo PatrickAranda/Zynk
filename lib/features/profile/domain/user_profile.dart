@@ -224,6 +224,7 @@ class UserProfile {
     this.evaluations = const [],
     this.workHours = const [],
     this.checklistNotification = true,
+    this.pausedRoutines = const {},
   });
 
   final String? fullName;
@@ -277,6 +278,17 @@ class UserProfile {
   /// Keep a notification with today's checklist (Android).
   final bool checklistNotification;
 
+  /// Weekly routines paused from Settings: they stay saved but leave the
+  /// checklist, the calendar and the reminders until resumed.
+  final Set<RoutineKind> pausedRoutines;
+
+  bool isPaused(RoutineKind kind) => pausedRoutines.contains(kind);
+
+  /// Whether the gym / training routine applies on [day] (a training day
+  /// and not paused). Supplements use [isTrainingDay] instead.
+  bool trainsOn(DateTime day) =>
+      isTrainingDay(day) && !isPaused(RoutineKind.training);
+
   bool get studies =>
       occupation == Occupation.student ||
       occupation == Occupation.studentWorker;
@@ -293,7 +305,7 @@ class UserProfile {
 
   /// "Hoy te toca pecho en Smart Fit" for a training [day], else null.
   String? trainingMessage(DateTime day) {
-    if (!isTrainingDay(day)) return null;
+    if (!trainsOn(day)) return null;
     final routine = routineOn(day);
     final where = gym == null ? '' : ' en ${gym!.name}';
     return routine == null
@@ -301,10 +313,12 @@ class UserProfile {
         : 'Hoy te toca ${routine.toLowerCase()}$where';
   }
 
-  List<WeeklySlot> classesOn(DateTime day) => [
-    for (final c in classSchedule)
-      if (c.weekday == day.weekday) c,
-  ]..sort(WeeklySlot.compare);
+  List<WeeklySlot> classesOn(DateTime day) => isPaused(RoutineKind.classes)
+      ? const []
+      : ([
+          for (final c in classSchedule)
+            if (c.weekday == day.weekday) c,
+        ]..sort(WeeklySlot.compare));
 
   /// Evaluations from the day of [now] up to [days] days ahead, soonest first.
   List<SchoolEvaluation> upcomingEvaluations(DateTime now, {int days = 21}) {
@@ -312,14 +326,16 @@ class UserProfile {
     final to = from.add(Duration(days: days + 1));
     return [
       for (final e in evaluations)
-        if (!e.date.isBefore(from) && e.date.isBefore(to)) e,
+        if (!e.done && !e.date.isBefore(from) && e.date.isBefore(to)) e,
     ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
   }
 
-  List<WeeklySlot> workOn(DateTime day) => [
-    for (final w in workHours)
-      if (w.weekday == day.weekday) w,
-  ]..sort(WeeklySlot.compare);
+  List<WeeklySlot> workOn(DateTime day) => isPaused(RoutineKind.work)
+      ? const []
+      : ([
+          for (final w in workHours)
+            if (w.weekday == day.weekday) w,
+        ]..sort(WeeklySlot.compare));
 
   bool get onboarded => onboardingCompletedAt != null;
 
@@ -373,6 +389,7 @@ class UserProfile {
     List<SchoolEvaluation>? evaluations,
     List<WeeklySlot>? workHours,
     bool? checklistNotification,
+    Set<RoutineKind>? pausedRoutines,
   }) => UserProfile(
     fullName: fullName ?? this.fullName,
     birthDate: birthDate ?? this.birthDate,
@@ -402,6 +419,7 @@ class UserProfile {
     evaluations: evaluations ?? this.evaluations,
     workHours: workHours ?? this.workHours,
     checklistNotification: checklistNotification ?? this.checklistNotification,
+    pausedRoutines: pausedRoutines ?? this.pausedRoutines,
   );
 
   /// Copy with a different (or no) temporary mode.
@@ -434,6 +452,7 @@ class UserProfile {
     evaluations: evaluations,
     workHours: workHours,
     checklistNotification: checklistNotification,
+    pausedRoutines: pausedRoutines,
   );
 
   /// Row for `user_profiles` (snake_case). `user_id` is filled by the caller.
@@ -469,6 +488,7 @@ class UserProfile {
     'evaluations': [for (final e in evaluations) e.toJson()],
     'work_hours': [for (final w in workHours) w.toJson()],
     'checklist_notification': checklistNotification,
+    'paused_routines': [for (final k in pausedRoutines) k.dbValue],
   };
 
   factory UserProfile.fromJson(Map<String, Object?> json) {
@@ -535,6 +555,10 @@ class UserProfile {
           ?WeeklySlot.fromJson(w),
       ],
       checklistNotification: json['checklist_notification'] != false,
+      pausedRoutines: {
+        for (final k in strings(json['paused_routines']))
+          ?RoutineKind.fromDb(k),
+      },
     );
   }
 

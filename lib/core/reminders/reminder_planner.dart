@@ -277,6 +277,7 @@ List<PlannedReminder> planReminders({
       }
     }
     for (final e in profile.evaluations) {
+      if (e.done) continue;
       final dayBefore = DateTime(e.date.year, e.date.month, e.date.day - 1, 20);
       add(
         PlannedReminder(

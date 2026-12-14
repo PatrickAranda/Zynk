@@ -35,40 +35,62 @@ class AdaptiveShell extends StatelessWidget {
     required this.navigationShell,
     required this.destinations,
     this.trailing,
+    this.hidden = const {},
   });
 
   final StatefulNavigationShell navigationShell;
   final List<ShellDestination> destinations;
 
+  /// Branch indexes left out of the navigation (e.g. Estudios for users
+  /// who don't study). The branch still exists for deep links.
+  final Set<int> hidden;
+
   /// Profile button: end of the floating bar, or bottom of the rail.
   final Widget? trailing;
 
-  void _onSelect(int index) => navigationShell.goBranch(
-    index,
-    initialLocation: index == navigationShell.currentIndex,
-  );
+  List<int> get _visible => [
+    for (var i = 0; i < destinations.length; i++)
+      if (!hidden.contains(i) || i == navigationShell.currentIndex) i,
+  ];
+
+  void _onSelect(int position) {
+    final index = _visible[position];
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final current = destinations[navigationShell.currentIndex];
     final indicator = context.moduleColor(current.module).container;
+    final visible = _visible;
+    final selected = visible.indexOf(navigationShell.currentIndex);
+    // Branch screens never host text fields, so they ignore the keyboard:
+    // otherwise every frame of the keyboard animation (forms open on top
+    // in a bottom sheet) re-laid out the whole screen behind it.
+    final body = _IgnoreKeyboard(
+      child: _FadeThroughBranch(
+        index: navigationShell.currentIndex,
+        child: navigationShell,
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         if (width < Breakpoints.compact) {
           return Scaffold(
-            body: _FadeThroughBranch(
-              index: navigationShell.currentIndex,
-              child: navigationShell,
-            ),
+            resizeToAvoidBottomInset: false,
+            body: body,
             extendBody: true,
             bottomNavigationBar: FloatingNavBar(
-              selectedIndex: navigationShell.currentIndex,
+              selectedIndex: selected,
               onSelected: _onSelect,
               trailing: trailing,
               items: [
-                for (final d in destinations)
+                for (final d in visible.map((i) => destinations[i]))
                   FloatingNavItem(
                     label: d.label,
                     icon: d.icon,
@@ -82,6 +104,7 @@ class AdaptiveShell extends StatelessWidget {
 
         final extended = width >= Breakpoints.expanded;
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           body: Row(
             children: [
               NavigationRail(
@@ -89,7 +112,7 @@ class AdaptiveShell extends StatelessWidget {
                 labelType: extended
                     ? NavigationRailLabelType.none
                     : NavigationRailLabelType.all,
-                selectedIndex: navigationShell.currentIndex,
+                selectedIndex: selected < 0 ? null : selected,
                 onDestinationSelected: _onSelect,
                 indicatorColor: indicator,
                 leading: _RailBrand(extended: extended),
@@ -105,7 +128,7 @@ class AdaptiveShell extends StatelessWidget {
                         ),
                       ),
                 destinations: [
-                  for (final d in destinations)
+                  for (final d in visible.map((i) => destinations[i]))
                     NavigationRailDestination(
                       icon: Icon(d.icon),
                       selectedIcon: Icon(d.selectedIcon),
@@ -114,12 +137,7 @@ class AdaptiveShell extends StatelessWidget {
                 ],
               ),
               const VerticalDivider(width: 1, thickness: 1),
-              Expanded(
-                child: _FadeThroughBranch(
-                  index: navigationShell.currentIndex,
-                  child: navigationShell,
-                ),
-              ),
+              Expanded(child: body),
             ],
           ),
         );
@@ -155,6 +173,22 @@ class _RailBrand extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Hides the on-screen keyboard's inset from [child]. Only this small widget
+/// rebuilds while the keyboard animates; [child] is the same instance, so
+/// nothing below it rebuilds or re-lays out.
+class _IgnoreKeyboard extends StatelessWidget {
+  const _IgnoreKeyboard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.removeViewInsets(
+    context: context,
+    removeBottom: true,
+    child: child,
+  );
 }
 
 /// Short fade + rise when switching between top-level destinations.

@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/local_store.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/sync/sync_status.dart';
 import '../domain/user_profile.dart';
 
 /// Offline-first storage for [UserProfile]: an on-device cache that answers
@@ -92,9 +94,26 @@ class ProfileRepository {
     return row == null ? null : UserProfile.fromJson(row);
   }
 
-  Future<void> pushRemote(String userId, UserProfile profile) => _db
-      .from('user_profiles')
-      .upsert({...profile.toJson(), 'user_id': userId}, onConflict: 'user_id');
+  /// Upserts the profile. Columns the database doesn't have yet (a
+  /// migration not applied) are dropped so the rest still saves.
+  Future<void> pushRemote(String userId, UserProfile profile) async {
+    final row = {...profile.toJson(), 'user_id': userId};
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await _db.from('user_profiles').upsert(row, onConflict: 'user_id');
+        return;
+      } on PostgrestException catch (e) {
+        final column = missingColumnOf(e);
+        if (column == null || attempt >= 8 || !row.containsKey(column)) {
+          rethrow;
+        }
+        debugPrint(
+          'user_profiles has no "$column" column yet; saving without it',
+        );
+        row.remove(column);
+      }
+    }
+  }
 
   /// Uploads a new avatar under `<userId>/` and returns its object path.
   /// The previous file, if any, is removed.

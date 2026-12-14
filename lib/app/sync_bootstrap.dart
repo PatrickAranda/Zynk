@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/attendance/data/attendance_controller.dart';
 import '../features/events/data/events_controller.dart';
 import '../features/supplements/data/supplements_controller.dart';
 import '../features/tasks/data/tasks_controller.dart';
@@ -15,6 +16,7 @@ final syncNowProvider = Provider<Future<void> Function()>(
         ref.read(eventsProvider.notifier).refresh(),
         ref.read(supplementsProvider.notifier).refresh(),
         ref.read(supplementLogsProvider.notifier).refresh(),
+        ref.read(attendanceProvider.notifier).refresh(),
       ]),
 );
 
@@ -27,6 +29,7 @@ final syncBootstrapProvider = Provider<void>((ref) {
   ref.watch(eventsProvider.select((_) => null));
   ref.watch(supplementsProvider.select((_) => null));
   ref.watch(supplementLogsProvider.select((_) => null));
+  ref.watch(attendanceProvider.select((_) => null));
 
   DateTime? pausedAt;
   final lifecycle = AppLifecycleListener(

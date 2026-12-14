@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/attendance/domain/attendance.dart';
 import '../../features/events/domain/planned_event.dart';
+import '../../features/profile/domain/routine.dart';
 import '../../features/profile/domain/user_profile.dart';
 import '../../features/supplements/domain/supplement.dart';
 import '../../features/tasks/domain/task.dart';
@@ -34,6 +36,11 @@ class AgendaEntry {
     this.event,
     this.supplement,
     this.doseAt,
+    this.evaluation,
+    this.icon,
+    this.attendance,
+    this.attendanceKey,
+    this.day,
   });
 
   final AgendaKind kind;
@@ -56,9 +63,34 @@ class AgendaEntry {
   /// Scheduled dose for supplement entries.
   final DateTime? doseAt;
 
+  final SchoolEvaluation? evaluation;
+
+  /// Icon when the item has no custom look (e.g. the evaluation type).
+  final IconData? icon;
+
+  /// Classes and training: `true` attended, `false` missed, `null` unmarked.
+  final bool? attendance;
+
+  /// Session key for [attendance] (see `classKey` / `trainingKey`).
+  final String? attendanceKey;
+
+  /// Day this entry belongs to.
+  final DateTime? day;
+
   /// Whether the user can tick it off from a checklist.
   bool get checkable =>
-      kind == AgendaKind.task || kind == AgendaKind.supplement;
+      kind == AgendaKind.task ||
+      kind == AgendaKind.supplement ||
+      kind == AgendaKind.evaluation;
+
+  /// Classes and training take "asistí / no asistí" instead of a tick.
+  AttendanceKind? get attendanceKind => switch (kind) {
+    AgendaKind.classSlot => AttendanceKind.classSlot,
+    AgendaKind.training => AttendanceKind.training,
+    _ => null,
+  };
+
+  IconData get fallbackIcon => icon ?? agendaIcon(kind);
 
   String get timeLabel => time == null ? 'Hoy' : EsDate.clock(time!);
 }
@@ -74,7 +106,10 @@ List<AgendaEntry> buildDailyAgenda({
   required List<PlannedEvent> events,
   required List<Supplement> supplements,
   required bool Function(String supplementId, DateTime doseAt) isDoseTaken,
+  bool? Function(AttendanceKind kind, String key, DateTime day)? attendanceOf,
 }) {
+  bool? attended(AttendanceKind kind, String key) =>
+      attendanceOf?.call(kind, key, day);
   final isToday =
       day.year == now.year && day.month == now.month && day.day == now.day;
   final mode = profile.activeTempMode;
@@ -163,6 +198,7 @@ List<AgendaEntry> buildDailyAgenda({
       : profile.trainingMessage(day);
   if (trainingMessage != null) {
     final t = profile.trainingTime;
+    final went = attended(AttendanceKind.training, trainingKey);
     entries.add(
       AgendaEntry(
         kind: AgendaKind.training,
@@ -170,13 +206,19 @@ List<AgendaEntry> buildDailyAgenda({
         title: trainingMessage,
         subtitle: profile.gym?.address,
         time: t == null ? null : at(t),
+        done: went != null,
         look: const ItemLook(icon: 'gym'),
+        attendance: went,
+        attendanceKey: trainingKey,
+        day: day,
       ),
     );
   }
 
   if (profile.studies && mode != TempMode.restDay && mode != TempMode.travel) {
     for (final c in profile.classesOn(day)) {
+      final key = classKey(c.weekday, c.startMinutes);
+      final went = attended(AttendanceKind.classSlot, key);
       entries.add(
         AgendaEntry(
           kind: AgendaKind.classSlot,
@@ -186,8 +228,11 @@ List<AgendaEntry> buildDailyAgenda({
               : 'Clase de ${c.label}',
           subtitle: [c.range, ?c.whereLabel].join(' · '),
           time: at(c.start),
-          done: at(c.end).isBefore(now),
+          done: went != null,
           look: const ItemLook(icon: 'school'),
+          attendance: went,
+          attendanceKey: key,
+          day: day,
         ),
       );
     }
@@ -204,9 +249,14 @@ List<AgendaEntry> buildDailyAgenda({
         kind: AgendaKind.evaluation,
         key: 'evaluation:${e.id}',
         title: e.displayTitle,
-        subtitle: 'Evaluación',
+        subtitle: e.notes == null || e.notes!.trim().isEmpty
+            ? e.type.label
+            : '${e.type.label} · ${e.notes!.trim()}',
         time: e.time == null ? null : e.startsAt,
-        look: const ItemLook(icon: 'flag'),
+        done: e.done,
+        evaluation: e,
+        icon: e.type.icon,
+        day: day,
       ),
     );
   }
@@ -249,5 +299,5 @@ IconData agendaIcon(AgendaKind kind) => switch (kind) {
   AgendaKind.training => Icons.fitness_center,
   AgendaKind.classSlot => Icons.school_outlined,
   AgendaKind.work => Icons.work_outline,
-  AgendaKind.evaluation => Icons.quiz_outlined,
+  AgendaKind.evaluation => Icons.school_outlined,
 };

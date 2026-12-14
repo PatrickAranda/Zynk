@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/attendance/data/attendance_controller.dart';
 import '../../features/events/data/events_controller.dart';
 import '../../features/profile/presentation/profile_controller.dart';
 import '../../features/supplements/data/supplements_controller.dart';
@@ -28,6 +29,7 @@ final agendaForDayProvider = Provider.family<List<AgendaEntry>, DateTime>((
     supplements: ref.watch(supplementsProvider),
     isDoseTaken: (id, at) =>
         taken.contains('$id|${at.toUtc().toIso8601String()}'),
+    attendanceOf: ref.watch(attendanceLookupProvider),
   );
 });
 
@@ -70,8 +72,52 @@ class AgendaActions {
                 : 'Dosis desmarcada',
           );
         }
+      case AgendaKind.evaluation:
+        final e = entry.evaluation!;
+        await _ref
+            .read(profileControllerProvider.notifier)
+            .update(
+              (p) => p.copyWith(
+                evaluations: [
+                  for (final x in p.evaluations)
+                    x.id == e.id ? x.copyWith(done: done) : x,
+                ],
+              ),
+            );
+        if (!quiet) {
+          _ref.toast.success(
+            done ? '${e.displayTitle}: lista' : 'Evaluación pendiente otra vez',
+          );
+        }
       default:
         break;
+    }
+  }
+
+  /// Marks a class or training session as attended / missed / unmarked.
+  Future<void> setAttendance(AgendaEntry entry, bool? attended) async {
+    final kind = entry.attendanceKind;
+    final key = entry.attendanceKey;
+    if (kind == null || key == null) return;
+    await _ref
+        .read(attendanceProvider.notifier)
+        .mark(
+          kind,
+          key,
+          entry.day ?? entry.time ?? DateTime.now(),
+          attended,
+          label: entry.title,
+        );
+    if (attended == null) return;
+    final stats = _ref.read(attendanceStatsProvider(kind));
+    if (attended) {
+      _ref.toast.success(
+        stats.streak > 1
+            ? '¡Racha de ${stats.streak} ${kind.plural}!'
+            : 'Asistencia registrada',
+      );
+    } else {
+      _ref.toast.info('Marcado como no asistido');
     }
   }
 }
