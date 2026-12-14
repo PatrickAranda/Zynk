@@ -17,6 +17,12 @@
     <!-- Alarm-style reminders show over the lock screen. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Ask to be left out of battery optimisation so reminders still fire
+         when the phone is unplugged and asleep (Doze / OEM battery savers). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- Coarse location for the current weather on "Hoy" (the last location
+         is saved and reused when location is off). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Zynk"
         android:name="${applicationName}"
